@@ -3149,5 +3149,13 @@
   "Strasse und Nr.": "Rue et n°",
   "PLZ": "NPA",
   "+ Webseite": "+ Site web",
-  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Les autres informations provenant d'autres programmes restent inchangées lors de l'enregistrement."
+  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Les autres informations provenant d'autres programmes restent inchangées lors de l'enregistrement.",
+  "mail.example.com": "mail.example.com",
+  "Steht in der Anleitung Ihres Anbieters oder in einem anderen Mailprogramm unter «Posteingangsserver». Bei Mailcow und iRedMail ist es der Name, unter dem Sie das Webmail öffnen.": "Il figure dans les instructions de votre fournisseur ou dans un autre programme de messagerie sous « serveur entrant ». Avec Mailcow et iRedMail, c'est le nom sous lequel vous ouvrez le webmail.",
+  "Einstellungen selbst eintragen": "Saisir les réglages soi-même",
+  "Bitte den Mailserver angeben, z. B. mail.example.com.": "Veuillez indiquer le serveur de messagerie, p. ex. mail.example.com.",
+  "Prüfe {0} …": "Vérification de {0} …",
+  "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} ne répond pas comme serveur de messagerie (IMAP). Veuillez vérifier le nom ou saisir les réglages vous-même.",
+  "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Réglages vérifiés sur {0} – le mot de passe est testé lors de l'ajout.",
+  "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Aucun réglage n'est publié pour cette adresse. Comment s'appelle votre serveur de messagerie ? Neruna le vérifie et y cherche aussi calendriers et contacts."
 }

@@ -2348,6 +2348,11 @@ internal static class Snapshots
         vm.ShowAccountSetupCommand.Execute(null);
         ((AccountSetupViewModel)vm.Overlay!).Email = "anna.muster@example.com";
         await SaveAsync(window, output, "account-setup-address.png");
+        // Nothing published for the domain: the mail server asked for (suggested from the MX).
+        ((AccountSetupViewModel)vm.Overlay!).MailServer = "mail.muster-ag.ch";
+        ((AccountSetupViewModel)vm.Overlay!).Step = "mailserver";
+        await SaveAsync(window, output, "account-setup-mailserver.png");
+        ((AccountSetupViewModel)vm.Overlay!).Step = "address";
         ((AccountSetupViewModel)vm.Overlay!).ChooseManuallyCommand.Execute(null);
         await SaveAsync(window, output, "account-setup-kind.png");
         // Google (only in a build with the client secret): the sign-in step with the note on the test phase.

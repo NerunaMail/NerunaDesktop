@@ -3149,5 +3149,13 @@
   "Strasse und Nr.": "Street and no.",
   "PLZ": "Postcode",
   "+ Webseite": "+ Website",
-  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Other details from other programs are kept unchanged when saving."
+  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Other details from other programs are kept unchanged when saving.",
+  "mail.example.com": "mail.example.com",
+  "Steht in der Anleitung Ihres Anbieters oder in einem anderen Mailprogramm unter «Posteingangsserver». Bei Mailcow und iRedMail ist es der Name, unter dem Sie das Webmail öffnen.": "It is in your provider's instructions or in another mail program under “incoming server”. With Mailcow and iRedMail it is the name under which you open the webmail.",
+  "Einstellungen selbst eintragen": "Enter the settings yourself",
+  "Bitte den Mailserver angeben, z. B. mail.example.com.": "Please enter the mail server, e.g. mail.example.com.",
+  "Prüfe {0} …": "Checking {0} …",
+  "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} does not answer as a mail server (IMAP). Please check the name or enter the settings yourself.",
+  "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Settings checked on {0} – the password is tested when adding the account.",
+  "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "No settings are published for this address. What is your mail server called? Neruna checks it and also looks for calendars and contacts there."
 }

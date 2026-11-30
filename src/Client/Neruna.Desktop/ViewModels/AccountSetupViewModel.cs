@@ -78,9 +78,9 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
     // ── Step 1 for a new account: the address (the provider is told from it), or "Manuell einrichten": which kind.
     //    Everything with IMAP/CalDAV/CardDAV is one kind (found automatically); only providers with their own sign-in are separate. ──
 
-    /// <summary>"address", "choose", "imap", "exchange", "proton", "nextcloud", "dav", "microsoft" or "google".</summary>
+    /// <summary>"address", "choose", "mailserver", "imap", "exchange", "proton", "nextcloud", "dav", "microsoft" or "google".</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAddressStep), nameof(IsChoosing), nameof(IsImap), nameof(IsExchange), nameof(IsProton), nameof(IsNextcloud), nameof(IsDav), nameof(IsMailForm), nameof(IsMicrosoft), nameof(IsGoogle), nameof(IsSignInStep), nameof(SignInText), nameof(SignInNote), nameof(ShowGoogleTesting), nameof(CanGoBack),
+    [NotifyPropertyChangedFor(nameof(IsAddressStep), nameof(IsChoosing), nameof(IsMailServerStep), nameof(IsImap), nameof(IsExchange), nameof(IsProton), nameof(IsNextcloud), nameof(IsDav), nameof(IsMailForm), nameof(IsMicrosoft), nameof(IsGoogle), nameof(IsSignInStep), nameof(SignInText), nameof(SignInNote), nameof(ShowGoogleTesting), nameof(CanGoBack),
         nameof(Subtitle), nameof(NeedsPassword), nameof(PasswordLabel))]
     [NotifyCanExecuteChangedFor(nameof(CreateCommand), nameof(SaveDavCommand))]
     public partial string Step { get; set; } = "address";
@@ -125,6 +125,7 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
 
         Email = email;
         _viaChoice = false;
+        _mailExchangers = [];
         IsBusy = true;
         BusyText = T("Suche Servereinstellungen …");
         try
@@ -139,7 +140,8 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                     try
                     {
-                        host = MailHostRecognition.ByMailExchangers(await lookup(domain, timeout.Token));
+                        _mailExchangers = await lookup(domain, timeout.Token);
+                        host = MailHostRecognition.ByMailExchangers(_mailExchangers);
                     }
                     catch (OperationCanceledException)
                     {
@@ -181,6 +183,12 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
                 Username = DiscoveryPlaceholders.Expand(ews.UsernameTemplate, email);
                 ShowServerSettings = true;
                 await LoadCertificatesAsync(null);
+                return;
+            }
+
+            if (found is null)
+            {
+                AskMailServer(domain);
                 return;
             }
 
@@ -646,6 +654,8 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
         ? T("Geben Sie Ihre E-Mail-Adresse ein – Neruna erkennt den Anbieter und sucht die Einstellungen selbst.")
         : IsChoosing && !IsEditing
         ? T("Welche Art von Konto möchten Sie einrichten?")
+        : IsMailServerStep
+        ? T("Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.")
         : IsMicrosoft
             ? T("Mail, Kalender und Kontakte Ihres Microsoft-Kontos – angemeldet wird im Browser.")
             : IsGoogle
@@ -752,7 +762,7 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
     }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DiscoverCommand), nameof(DetectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DiscoverCommand), nameof(DetectCommand), nameof(FindMailServerCommand))]
     public partial string Email { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -834,7 +844,7 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
     public partial string CardDavUrl { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DiscoverCommand), nameof(DetectCommand), nameof(CreateCommand), nameof(SaveDavCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DiscoverCommand), nameof(DetectCommand), nameof(CreateCommand), nameof(SaveDavCommand), nameof(FindMailServerCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -858,7 +868,14 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
                 return;
             }
 
-            await ApplyDiscoveryAsync(email, domain, await discovery.DiscoverAsync(email));
+            if (await discovery.DiscoverAsync(email) is { } found)
+            {
+                await ApplyDiscoveryAsync(email, domain, found);
+            }
+            else
+            {
+                AskMailServer(domain);
+            }
         }
         catch (FormatException)
         {
@@ -886,9 +903,127 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
             Apply(result);
         }
 
-        // Many SOGo/Nextcloud setups publish DAV only via /.well-known, not in autoconfig.
+        await LookForDavAsync(domain);
+        ShowServerSettings = true;
+    }
+
+    // ── No configuration found: the mail server asked for, its ports tried, calendar and contacts looked for there. ──
+
+    /// <summary>"Wie heisst Ihr Mailserver?": shown when neither the domain nor a directory knows the settings.</summary>
+    public bool IsMailServerStep => Step == "mailserver";
+
+    /// <summary>The mail server's name, suggested from the domain's mail servers (MX), else "mail.&lt;domain&gt;".</summary>
+    [ObservableProperty]
+    public partial string MailServer { get; set; } = string.Empty;
+
+    /// <summary>Set by the shell (replaceable in the snapshots and tests): whether a port of a host takes connections.</summary>
+    public Func<string, int, CancellationToken, Task<bool>>? ProbePort { get; init; }
+
+    private IReadOnlyList<string> _mailExchangers = [];
+
+    // The mail server calendar and contacts were last looked for on: saving with another one looks again.
+    private string? _davLookedOn;
+
+    private void AskMailServer(string domain)
+    {
+        // Own servers (Mailcow, iRedMail …) usually receive their mail themselves: the first MX is the best guess.
+        MailServer = _mailExchangers.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h))?.TrimEnd('.') ?? "mail." + domain;
+        Step = "mailserver";
+    }
+
+    /// <summary>"Weiter" after the mail server: its ports tried, then calendar and contacts looked for on it.</summary>
+    [RelayCommand(CanExecute = nameof(CanDiscover))]
+    private async Task FindMailServerAsync()
+    {
+        Error = null;
+        var email = Email.Trim();
+        var server = MailServer.Trim().TrimEnd('.');
+        if (!DiscoveryPlaceholders.TrySplitAddress(email, out _, out var domain))
+        {
+            Error = T("Bitte eine gültige E-Mail-Adresse eingeben.");
+            return;
+        }
+
+        if (server.Length == 0 || Uri.CheckHostName(server) == UriHostNameType.Unknown)
+        {
+            Error = T("Bitte den Mailserver angeben, z. B. mail.example.com.");
+            return;
+        }
+
+        IsBusy = true;
+        BusyText = F("Prüfe {0} …", server);
+        try
+        {
+            if (await MailServerProbe.FindAsync(server, ProbePort) is not { } ports)
+            {
+                Error = F("{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.", server);
+                return;
+            }
+
+            MailServer = server;
+            ImapHost = SmtpHost = server;
+            ImapPort = ports.ImapPort.ToString(CultureInfo.InvariantCulture);
+            ImapSecurity = ports.ImapSecurity;
+            SmtpPort = ports.SmtpPort.ToString(CultureInfo.InvariantCulture);
+            SmtpSecurity = ports.SmtpSecurity;
+            Username = email;
+            DiscoverySource = F("Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.", server);
+            Step = "imap";
+            await LookForDavAsync(domain);
+            ShowServerSettings = true;
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyText = null;
+        }
+    }
+
+    /// <summary>"Selbst eintragen": the empty form with a guess, as before.</summary>
+    [RelayCommand]
+    private async Task EnterServerManuallyAsync()
+    {
+        Error = null;
+        var email = Email.Trim();
+        if (!DiscoveryPlaceholders.TrySplitAddress(email, out _, out var domain))
+        {
+            Error = T("Bitte eine gültige E-Mail-Adresse eingeben.");
+            return;
+        }
+
+        Step = "imap";
+        DiscoverySource = null;
+        ImapHost = SmtpHost = MailServer.Trim().Length > 0 ? MailServer.Trim() : "mail." + domain;
+        Username = email;
+        IsBusy = true;
+        try
+        {
+            await LookForDavAsync(domain);
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyText = null;
+        }
+
+        ShowServerSettings = true;
+    }
+
+    /// <summary>
+    /// Calendar and contacts not in the configuration: looked for on the mail server first (Mailcow, iRedMail and most
+    /// SOGo setups have them there), then on the domain – many SOGo/Nextcloud setups publish them only via /.well-known.
+    /// </summary>
+    private async Task LookForDavAsync(string domain)
+    {
+        var mailServer = ImapHost.Trim();
+        _davLookedOn = mailServer;
+        if (CalDavUrl.Length > 0 && CardDavUrl.Length > 0)
+        {
+            return;
+        }
+
         BusyText = T("Suche Kalender- und Kontaktdienst …");
-        string[] hosts = [domain, ImapHost.Trim()];
+        string[] hosts = [mailServer, domain];
         var caldav = CalDavUrl.Length == 0 ? await DavProbe.FindAsync(davProbeClient, hosts, "caldav", domain: domain) : null;
         var carddav = CardDavUrl.Length == 0 ? await DavProbe.FindAsync(davProbeClient, hosts, "carddav", domain: domain) : null;
         if (await AllowedAsync(caldav, carddav) is { } allowed)
@@ -896,8 +1031,6 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
             CalDavUrl = allowed.Contains(caldav) ? caldav!.Url.AbsoluteUri : CalDavUrl;
             CardDavUrl = allowed.Contains(carddav) ? carddav!.Url.AbsoluteUri : CardDavUrl;
         }
-
-        ShowServerSettings = true;
     }
 
     /// <summary>
@@ -1024,6 +1157,24 @@ internal sealed partial class AccountSetupViewModel(AccountDiscovery discovery, 
 
             incoming.Add(new MailServerSettings(ServerProtocol.Imap, ImapHost.Trim(), imapPort, ImapSecurity, AuthScheme.PasswordCleartext, username));
             outgoing.Add(new MailServerSettings(ServerProtocol.Smtp, SmtpHost.Trim(), smtpPort, SmtpSecurity, AuthScheme.PasswordCleartext, username));
+        }
+
+        // The mail server was changed by hand after calendar and contacts were looked for: look again on the new one.
+        if (IsImap && !IsEditing && _davLookedOn is not null && (CalDavUrl.Trim().Length == 0 || CardDavUrl.Trim().Length == 0)
+            && !ImapHost.Trim().Equals(_davLookedOn, StringComparison.OrdinalIgnoreCase))
+        {
+            IsBusy = true;
+            try
+            {
+                CalDavUrl = CalDavUrl.Trim();
+                CardDavUrl = CardDavUrl.Trim();
+                await LookForDavAsync(domain);
+            }
+            finally
+            {
+                IsBusy = false;
+                BusyText = null;
+            }
         }
 
         if (!IsExchange && (!TryAddDav(dav, ServerProtocol.CalDav, CalDavUrl, username) || !TryAddDav(dav, ServerProtocol.CardDav, CardDavUrl, username)))

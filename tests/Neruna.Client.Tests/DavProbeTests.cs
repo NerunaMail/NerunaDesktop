@@ -84,4 +84,28 @@ public sealed class DavProbeTests
         Assert.Equal("https://mail.example.com/", result!.Url.AbsoluteUri);
         Assert.Equal("mail.example.com", result.ProbedHost);
     }
+
+    [Fact]
+    public async Task SOGo_without_the_well_known_redirect_is_found_at_its_own_path()
+    {
+        var (result, sawCredentials) = await ProbeAsync(new()
+        {
+            ["https://mail.example.com/SOGo/dav/"] = Challenge,
+        }, "mail.example.com", "example.com");
+
+        Assert.Equal("https://mail.example.com/SOGo/dav/", result!.Url.AbsoluteUri);
+        Assert.False(result.IsElsewhere);
+        Assert.False(sawCredentials);
+    }
+
+    [Fact]
+    public async Task A_website_that_refuses_every_PROPFIND_is_no_SOGo()
+    {
+        var (result, _) = await ProbeAsync(new()
+        {
+            ["https://example.com/SOGo/dav/"] = () => new HttpResponseMessage(HttpStatusCode.Forbidden),
+        }, "example.com");
+
+        Assert.Null(result);
+    }
 }

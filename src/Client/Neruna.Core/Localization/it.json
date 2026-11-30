@@ -3149,5 +3149,13 @@
   "Strasse und Nr.": "Via e n.",
   "PLZ": "NPA",
   "+ Webseite": "+ Sito web",
-  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Le altre informazioni provenienti da altri programmi restano invariate al salvataggio."
+  "Weitere Angaben aus anderen Programmen bleiben beim Speichern unverändert erhalten.": "Le altre informazioni provenienti da altri programmi restano invariate al salvataggio.",
+  "mail.example.com": "mail.example.com",
+  "Steht in der Anleitung Ihres Anbieters oder in einem anderen Mailprogramm unter «Posteingangsserver». Bei Mailcow und iRedMail ist es der Name, unter dem Sie das Webmail öffnen.": "Si trova nelle istruzioni del suo provider o in un altro programma di posta alla voce «server in entrata». Con Mailcow e iRedMail è il nome con cui apre la webmail.",
+  "Einstellungen selbst eintragen": "Inserire le impostazioni manualmente",
+  "Bitte den Mailserver angeben, z. B. mail.example.com.": "Indichi il server di posta, ad es. mail.example.com.",
+  "Prüfe {0} …": "Verifica di {0} …",
+  "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} non risponde come server di posta (IMAP). Controlli il nome o inserisca le impostazioni manualmente.",
+  "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Impostazioni verificate su {0} – la password viene testata all'aggiunta.",
+  "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Per questo indirizzo non sono pubblicate impostazioni. Come si chiama il suo server di posta? Neruna lo verifica e vi cerca anche calendari e contatti."
 }
