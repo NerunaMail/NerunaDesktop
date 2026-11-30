@@ -2692,12 +2692,12 @@ internal sealed partial class MessageItemViewModel(MessageSummary summary, MailF
 
     /// <summary>The same without "An:" – for the table, whose column head already says "An".</summary>
     public string Correspondent => ShowsRecipients(Folder) && Summary.To.Count > 0
-        ? string.Join(", ", Summary.To.Select(a => a.DisplayText))
-        : Summary.From?.DisplayText ?? T("(unbekannt)");
+        ? string.Join(", ", Summary.To.Select(a => MailPreview.OneLine(a.DisplayText)))
+        : MailPreview.OneLine(Summary.From?.DisplayText) is { Length: > 0 } from ? from : T("(unbekannt)");
 
     internal static bool ShowsRecipients(MailFolderNode? folder) => folder?.Folder.Role is FolderRole.Sent or FolderRole.Drafts;
 
-    public string Subject => string.IsNullOrWhiteSpace(Summary.Subject) ? T("(kein Betreff)") : Summary.Subject;
+    public string Subject => MailPreview.OneLine(Summary.Subject) is { Length: > 0 } subject ? subject : T("(kein Betreff)");
 
     public string Preview => MailPreview.Clean(Summary.Preview) is { Length: > 0 } preview
         ? preview

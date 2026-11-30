@@ -109,19 +109,19 @@
               </ItemsControl>
             </DockPanel>
           </StackPanel>
-          <!-- Date and the security check in one line; where that is too narrow, the check goes below the date.
+          <!-- Date and the security check in one line, the check right-aligned; where that is too narrow, the date wraps.
                (Beside the sender it took the width the name needs.) -->
-          <WrapPanel Orientation="Horizontal" ItemSpacing="12">
+          <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="subtle" FontSize="12" Text="{Binding Date}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <!-- Security check: sender, envelope, display name, links, attachments -->
-            <Button Classes="command" Padding="0,2" Command="{Binding ToggleAnalysisCommand}" AutomationProperties.Name="{l:T 'Sicherheit prüfen'}"
+            <Button Grid.Column="1" Classes="command" Padding="0,2" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ToggleAnalysisCommand}" AutomationProperties.Name="{l:T 'Sicherheit prüfen'}"
                     ToolTip.Tip="{l:T 'Prüft Absender, Links und Anhänge auf typische Merkmale von Phishing'}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconShield}" Width="14" Height="14" Margin="0" />
                 <TextBlock Text="{l:T 'Sicherheit prüfen'}" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-          </WrapPanel>
+          </Grid>
         </StackPanel>
         <!-- Schnellaktionen for this mail: under the header, above the attachments; only when one fits (up to two
              lines, the rest behind «+N weitere») -->

@@ -373,7 +373,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
 
     private static string NoteAboutMail(MessageSummary message)
     {
-        var subject = message.Subject.Length > 0 ? message.Subject : T("(kein Betreff)");
+        var subject = MailPreview.OneLine(message.Subject) is { Length: > 0 } s ? s : T("(kein Betreff)");
         var lines = new List<string>();
         if (message.MessageId is { Length: > 0 } id)
         {

@@ -315,6 +315,13 @@ public class MailPreviewTests
     public void Technical_leftovers_are_removed(string? preview, string expected) =>
         Assert.Equal(expected, Neruna.Core.Mail.MailPreview.Clean(preview));
 
+    [Theory]
+    [InlineData("\r\n\r\nSteuerportal – Zustellung neues Dokument", "Steuerportal – Zustellung neues Dokument")]
+    [InlineData("Rechnung\r\n\tNovember", "Rechnung November")]
+    [InlineData(null, "")]
+    public void A_subject_with_line_breaks_stays_on_one_line(string? subject, string expected) =>
+        Assert.Equal(expected, Neruna.Core.Mail.MailPreview.OneLine(subject));
+
     private static string HtmlOf(string html) =>
         MessageContent.From(new MimeMessage { Body = new TextPart("html") { Text = html } }).Html;
 

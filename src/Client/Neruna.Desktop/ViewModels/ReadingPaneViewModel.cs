@@ -106,7 +106,7 @@ internal sealed partial class ReadingPaneViewModel : ViewModelBase
         bool isInfo = false)
     {
         IsInfo = isInfo;
-        Subject = subject;
+        Subject = MailPreview.OneLine(subject);
         From = from;
         To = to;
         Cc = cc;

@@ -25,6 +25,12 @@ public static partial class MailPreview
         return Spaces().Replace(text, " ").Trim();
     }
 
+    /// <summary>
+    /// A header for one line (list, notification): line breaks and runs of spaces become one space. Some senders
+    /// fold or encode the subject with line breaks (e.g. "\r\n Steuerportal …"), which would make the row taller.
+    /// </summary>
+    public static string OneLine(string? text) => string.IsNullOrEmpty(text) ? string.Empty : Spaces().Replace(text, " ").Trim();
+
     [GeneratedRegex(@"\[(?:cid|image):[^\]]*\]?|<(?:https?|mailto|ftp|tel):[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex Leftovers();
 
