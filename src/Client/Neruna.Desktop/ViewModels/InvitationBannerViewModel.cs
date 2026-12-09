@@ -51,7 +51,7 @@ internal sealed partial class InvitationBannerViewModel(Invitation invitation, A
     [NotifyPropertyChangedFor(nameof(ShowCalendarChoice))]
     public partial bool IsInCalendar { get; set; }
 
-    public bool ShowCalendarChoice => CanRespond && !IsInCalendar && Calendars.Count > 1;
+    public bool ShowCalendarChoice => ShowAnswers && !IsInCalendar && Calendars.Count > 1;
 
     [ObservableProperty]
     public partial string? Conflicts { get; set; }
@@ -62,8 +62,26 @@ internal sealed partial class InvitationBannerViewModel(Invitation invitation, A
     /// <summary>Annehmen / Vorläufig / Ablehnen are offered (an invitation to me, not outdated).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AcceptCommand), nameof(TentativeCommand), nameof(DeclineCommand))]
-    [NotifyPropertyChangedFor(nameof(ShowCalendarChoice))]
+    [NotifyPropertyChangedFor(nameof(ShowCalendarChoice), nameof(ShowAnswers), nameof(CanChangeAnswer))]
     public partial bool CanRespond { get; set; }
+
+    /// <summary>Already answered (accepted, tentative, declined): the buttons give way to «Antwort ändern».</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAnswers), nameof(CanChangeAnswer), nameof(ShowCalendarChoice))]
+    public partial bool IsAnswered { get; set; }
+
+    /// <summary>«Antwort ändern» clicked: the buttons are back.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAnswers), nameof(CanChangeAnswer), nameof(ShowCalendarChoice))]
+    public partial bool IsChangingAnswer { get; set; }
+
+    /// <summary>Annehmen / Vorläufig / Ablehnen shown: not answered yet, or the answer is being changed.</summary>
+    public bool ShowAnswers => CanRespond && (!IsAnswered || IsChangingAnswer);
+
+    public bool CanChangeAnswer => CanRespond && IsAnswered && !IsChangingAnswer;
+
+    [RelayCommand]
+    private void ChangeAnswer() => IsChangingAnswer = true;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
@@ -168,10 +186,14 @@ internal sealed partial class InvitationBannerViewModel(Invitation invitation, A
                         _ => T("Noch nicht beantwortet."),
                     };
                 CanRespond = !mine && !state.IsOutdated;
+                IsAnswered = state.MyAnswer is Participation.Declined
+                    || (state.MyAnswer is Participation.Accepted or Participation.Tentative && state.Item is not null);
+                IsChangingAnswer = false;
                 break;
         }
 
-        Conflicts = Invitation.Method == InvitationMethod.Request && state.Conflicts.Count > 0
+        // Only while it is still to be decided: once accepted the time is booked, once declined it does not matter.
+        Conflicts = Invitation.Method == InvitationMethod.Request && !IsAnswered && state.Conflicts.Count > 0
             ? T("Überschneidet sich mit: ") + string.Join(", ", state.Conflicts.Take(3).Select(c => $"{c.Summary} ({c.Start:HH:mm}–{c.End:HH:mm})"))
             : null;
     }

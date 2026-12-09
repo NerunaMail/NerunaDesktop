@@ -1078,6 +1078,17 @@ internal static class Snapshots
 
         await SaveAsync(window, output, "invitation.png");
 
+        // Answered (as the calendar would say after «Annehmen»): «Antwort ändern» instead of the buttons, no collisions.
+        if (vm.MailPage.ReadingPane?.Invitation is { } answered)
+        {
+            answered.IsAnswered = true;
+            answered.Status = "Sie haben zugesagt.";
+            answered.Conflicts = null;
+            await SaveAsync(window, output, "invitation-answered.png");
+            answered.ChangeAnswerCommand.Execute(null);
+            Console.WriteLine($"Invitation answered: buttons after «Antwort ändern»={answered.ShowAnswers}");
+        }
+
         // Tagesansicht beside the mail: switched on in the header, remembered; its own choice of calendars.
         vm.MailPage.Agenda.IsOpen = true;
         await Task.Delay(300);

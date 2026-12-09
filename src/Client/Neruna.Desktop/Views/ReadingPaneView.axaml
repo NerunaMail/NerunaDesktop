@@ -343,7 +343,10 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0" IsVisible="{Binding CanRespond}">
+          <!-- Answered: the buttons give way to «Antwort ändern», which brings them back -->
+          <Button Classes="command" Content="{l:T 'Antwort ändern'}" Command="{Binding ChangeAnswerCommand}" IsVisible="{Binding CanChangeAnswer}"
+                  HorizontalAlignment="Left" FontSize="12" Padding="0,2" Margin="0,2,0,0" />
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0" IsVisible="{Binding ShowAnswers}">
             <Button Classes="accent" Content="{l:T 'Annehmen'}" Command="{Binding AcceptCommand}" />
             <Button Content="{l:T 'Vorläufig'}" Command="{Binding TentativeCommand}" />
             <Button Content="{l:T 'Ablehnen'}" Command="{Binding DeclineCommand}" />

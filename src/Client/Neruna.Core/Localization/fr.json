@@ -3157,5 +3157,6 @@
   "Prüfe {0} …": "Vérification de {0} …",
   "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} ne répond pas comme serveur de messagerie (IMAP). Veuillez vérifier le nom ou saisir les réglages vous-même.",
   "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Réglages vérifiés sur {0} – le mot de passe est testé lors de l'ajout.",
-  "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Aucun réglage n'est publié pour cette adresse. Comment s'appelle votre serveur de messagerie ? Neruna le vérifie et y cherche aussi calendriers et contacts."
+  "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Aucun réglage n'est publié pour cette adresse. Comment s'appelle votre serveur de messagerie ? Neruna le vérifie et y cherche aussi calendriers et contacts.",
+  "Antwort ändern": "Modifier la réponse"
 }

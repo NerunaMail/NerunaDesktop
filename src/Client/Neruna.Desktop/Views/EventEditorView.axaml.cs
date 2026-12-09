@@ -11,6 +11,16 @@ internal sealed partial class EventEditorView : UserControl
         InitializeComponent();
     }
 
+    // Ready to type the title, as in the task editor (not for a read-only event).
+    protected override void OnLoaded(RoutedEventArgs e)
+    {
+        base.OnLoaded(e);
+        if (DataContext is EventEditorViewModel { IsReadOnly: false })
+        {
+            this.FindControl<TextBox>("TitleBox")?.Focus();
+        }
+    }
+
     private async void OnJoinMeeting(object? sender, RoutedEventArgs e)
     {
         if (DataContext is EventEditorViewModel { MeetingUrl: { } url } && Uri.TryCreate(url, UriKind.Absolute, out var uri)

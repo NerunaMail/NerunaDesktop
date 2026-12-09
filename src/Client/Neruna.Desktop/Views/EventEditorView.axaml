@@ -19,7 +19,7 @@
                Text="{l:T 'Kein beschreibbarer Kalender vorhanden. Bitte ein Konto mit CalDAV hinzufügen.'}" />
 
     <TextBlock Classes="label" Text="{l:T 'Titel'}" />
-    <TextBox Text="{Binding Title}" PlaceholderText="{l:T 'Titel hinzufügen'}" IsReadOnly="{Binding IsReadOnly}" />
+    <TextBox x:Name="TitleBox" Text="{Binding Title}" PlaceholderText="{l:T 'Titel hinzufügen'}" IsReadOnly="{Binding IsReadOnly}" />
 
     <TextBlock Classes="label" Text="{l:T 'Ort'}" />
     <TextBox Text="{Binding Location}" IsReadOnly="{Binding IsReadOnly}" />
