@@ -23,7 +23,7 @@ internal sealed partial class GraphMailProvider(Guid connectionId, GraphClient g
     public const int InitialDays = 90;
 
     // The list fields Neruna shows (the body comes as MIME when a message is opened).
-    private const string SummaryFields = "id,internetMessageId,subject,from,toRecipients,receivedDateTime,isRead,isDraft,flag,hasAttachments,bodyPreview,categories";
+    private const string SummaryFields = "id,internetMessageId,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,flag,hasAttachments,bodyPreview,categories";
 
     // PR_LAST_VERB_EXECUTED: how the message was last answered (102 reply, 103 reply all, 104 forward).
     private const string LastVerbProperty = "Integer 0x1081";
@@ -317,6 +317,11 @@ internal sealed partial class GraphMailProvider(Guid connectionId, GraphClient g
             parts.Add("from:" + Quote(query.From));
         }
 
+        if (!string.IsNullOrWhiteSpace(query.To))
+        {
+            parts.Add(query.ToIncludesCc ? $"(to:{Quote(query.To)} OR cc:{Quote(query.To)})" : "to:" + Quote(query.To));
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
             parts.Add("subject:" + Quote(query.Subject));
@@ -330,6 +335,13 @@ internal sealed partial class GraphMailProvider(Guid connectionId, GraphClient g
         if (!string.IsNullOrWhiteSpace(query.Anywhere))
         {
             parts.Add(Quote(query.Anywhere));
+        }
+
+        if (parts.Count == 0)
+        {
+            // Only "mit Anhang": the newest messages, filtered by the caller.
+            var newest = await graph.GetAsync($"me/mailFolders/{folder.RemoteId}/messages?$filter=hasAttachments eq true&$select={SummaryFields}&$top={limit}", cancellationToken);
+            return ([.. newest.Arr("value").Select(SummaryOf)], newest.TryGetProperty("@odata.nextLink", out _));
         }
 
         var search = Uri.EscapeDataString("\"" + string.Join(" AND ", parts).Replace("\"", "'", StringComparison.Ordinal) + "\"");
@@ -395,7 +407,8 @@ internal sealed partial class GraphMailProvider(Guid connectionId, GraphClient g
             0,
             m.Bool("hasAttachments"),
             m.Str("bodyPreview"),
-            Keywords: CategoriesOf(m));
+            Keywords: CategoriesOf(m),
+            Cc: m.TryGetProperty("ccRecipients", out _) ? [.. m.Arr("ccRecipients").Select(r => r.Obj("emailAddress")).Where(e => e.Str("address") is not null).Select(e => new MailAddress(e.Str("name"), e.Str("address")!))] : null);
     }
 
     internal static IReadOnlyList<string>? CategoriesOf(JsonElement m) =>

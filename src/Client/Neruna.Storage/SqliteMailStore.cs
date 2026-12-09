@@ -373,7 +373,7 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<MailSearchHit>> SearchIndexAsync(string match, IReadOnlyCollection<MailFolder> folders, int limit, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MailSearchHit>> SearchIndexAsync(string match, IReadOnlyCollection<MailFolder> folders, int limit, bool attachmentsOnly = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(folders);
         await using var db = await contexts.CreateDbContextAsync(cancellationToken);
@@ -386,7 +386,7 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         var messages = await db.Messages
             .FromSqlRaw("SELECT * FROM Messages WHERE Id IN (SELECT rowid FROM MessageSearch WHERE MessageSearch MATCH {0})", match)
             .AsNoTracking()
-            .Where(m => folderIds.Contains(m.FolderId))
+            .Where(m => folderIds.Contains(m.FolderId) && (!attachmentsOnly || m.HasAttachments))
             .OrderByDescending(m => m.DateUnixMs)
             .Take(limit)
             .ToListAsync(cancellationToken);
@@ -455,6 +455,11 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         entity.FromName = summary.From?.Name;
         entity.FromAddress = summary.From?.Address;
         entity.ToJson = JsonSerializer.Serialize(summary.To);
+        // A provider that does not give Cc keeps what is known.
+        if (summary.Cc is not null)
+        {
+            entity.CcJson = JsonSerializer.Serialize(summary.Cc);
+        }
         entity.DateUnixMs = summary.Date.ToUnixTimeMilliseconds();
         entity.Flags = summary.Flags;
         entity.Size = summary.Size;
@@ -480,5 +485,6 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         m.HasAttachments,
         m.Preview,
         m.Security,
-        m.Keywords is null ? null : SplitKeywords(m.Keywords));
+        m.Keywords is null ? null : SplitKeywords(m.Keywords),
+        m.CcJson is null ? null : JsonSerializer.Deserialize<List<MailAddress>>(m.CcJson));
 }

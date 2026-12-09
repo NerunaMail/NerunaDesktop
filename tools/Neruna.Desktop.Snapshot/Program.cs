@@ -2699,7 +2699,7 @@ internal static class Snapshots
     public static async Task ClickAdvancedSearchAsync(Window window)
     {
         var button = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-            .First(t => ToolTip.GetTip(t) is string tip && tip == Neruna.Core.Localization.Texts.T("Erweiterte Suche: Absender, Betreff, Text, Ordner"));
+            .First(t => ToolTip.GetTip(t) is string tip && tip == Neruna.Core.Localization.Texts.T("Erweiterte Suche: Absender, Empfänger, Betreff, Text, Ordner, Anhänge"));
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
         window.MouseDown(point, Avalonia.Input.MouseButton.Left);
         window.MouseUp(point, Avalonia.Input.MouseButton.Left);

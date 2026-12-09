@@ -294,7 +294,8 @@
     </Border>
 
     <!-- Modal overlay (account setup, ICS subscription) -->
-    <Border Grid.RowSpan="3" IsVisible="{Binding HasOverlay}" Background="#80000000">
+    <!-- Tab stays inside (cycles), the page behind is not reachable while it is open -->
+    <Border x:Name="OverlayHost" Grid.RowSpan="3" IsVisible="{Binding HasOverlay}" Background="#80000000" KeyboardNavigation.TabNavigation="Cycle">
       <Border Classes="pane" Width="{Binding OverlayWidth}" MaxWidth="{Binding $parent[Window].Bounds.Width}" Margin="0,24" HorizontalAlignment="Center" VerticalAlignment="Center"
               BoxShadow="0 8 32 0 #40000000">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">

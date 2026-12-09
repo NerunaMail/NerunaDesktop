@@ -204,6 +204,9 @@ internal sealed class MessageEntity
     /// <summary>JSON array of addresses.</summary>
     public required string ToJson { get; set; }
 
+    /// <summary>JSON array of the Cc addresses; null: not known (stored before they were kept).</summary>
+    public string? CcJson { get; set; }
+
     /// <summary>Unix milliseconds (UTC), sortable in SQLite unlike DateTimeOffset text.</summary>
     public long DateUnixMs { get; set; }
 

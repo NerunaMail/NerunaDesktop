@@ -3158,5 +3158,17 @@
   "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} non risponde come server di posta (IMAP). Controlli il nome o inserisca le impostazioni manualmente.",
   "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Impostazioni verificate su {0} – la password viene testata all'aggiunta.",
   "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Per questo indirizzo non sono pubblicate impostazioni. Come si chiama il suo server di posta? Neruna lo verifica e vi cerca anche calendari e contatti.",
-  "Antwort ändern": "Modifica risposta"
+  "Antwort ändern": "Modifica risposta",
+  "«{0}» kopiert – einen Tag anklicken und Ctrl+V drücken.": "«{0}» copiato – fai clic su un giorno e premi Ctrl+V.",
+  "«{0}» eingefügt: {1}": "«{0}» incollato: {1}",
+  "«{0}» kopiert – im Dateimanager oder in einer Mail einfügen": "«{0}» copiato – incollalo nel gestore file o in un’e-mail",
+  "Ordner für die Anhänge wählen": "Scegli una cartella per gli allegati",
+  "{0} Anhänge gespeichert in {1}": "{0} allegati salvati in {1}",
+  "Anhänge nicht gespeichert: {0}": "Allegati non salvati: {0}",
+  "Alle speichern": "Salva tutti",
+  "An & Cc": "A & Cc",
+  "Nur mit Anhang": "Solo con allegati",
+  "Empfänger": "Destinatario",
+  "Erweiterte Suche: Absender, Empfänger, Betreff, Text, Ordner, Anhänge": "Ricerca avanzata: mittente, destinatario, oggetto, testo, cartella, allegati",
+  "Doppelklick öffnet den Anhang in seinem Programm": "Un doppio clic apre l’allegato nel suo programma"
 }

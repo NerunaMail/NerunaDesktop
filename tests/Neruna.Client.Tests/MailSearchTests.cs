@@ -29,6 +29,25 @@ public class MailSearchTests
     }
 
     [Fact]
+    public void Local_search_matches_to_or_also_cc_and_mail_with_attachments_only()
+    {
+        var message = new MessageSummary("1", null, null, "Offerte", new MailAddress("Marco", "marco@example.com"),
+            [new MailAddress("Anna Muster", "anna@example.com")], DateTimeOffset.UtcNow, MessageFlags.None, 1, false, null,
+            Cc: [new MailAddress("Lea", "lea@example.com")]);
+
+        Assert.True(new MailSearchQuery(To: "muster").Matches(message));
+        Assert.False(new MailSearchQuery(To: "lea").Matches(message)); // "An" is only To
+        Assert.True(new MailSearchQuery(To: "lea", ToIncludesCc: true).Matches(message));
+        Assert.True(new MailSearchQuery(To: "anna", ToIncludesCc: true).Matches(message));
+        Assert.False(new MailSearchQuery(AttachmentsOnly: true).Matches(message));
+        Assert.True(new MailSearchQuery(AttachmentsOnly: true).Matches(message with { HasAttachments = true }));
+        Assert.False(new MailSearchQuery(AttachmentsOnly: true).IsEmpty);
+        Assert.False(new MailSearchQuery(To: "x").IsEmpty);
+        Assert.False(new MailSearchQuery(To: "x").SearchesCc);
+        Assert.True(new MailSearchQuery(To: "x", ToIncludesCc: true).SearchesCc);
+    }
+
+    [Fact]
     public async Task The_search_index_gets_the_text_from_IMAP_without_attachments_and_without_marking_read()
     {
         Assert.SkipWhen(Host is null, "NERUNA_TEST_IMAP_HOST not set");

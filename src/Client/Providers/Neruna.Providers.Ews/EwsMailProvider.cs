@@ -201,7 +201,7 @@ internal sealed partial class EwsMailProvider(ServiceConnection connection, EwsC
     private static readonly object[] SummaryFields =
     [
         "item:Subject", "item:DateTimeReceived", "item:HasAttachments", "item:IsDraft", "item:Flag", "item:Size", "item:Preview",
-        "item:ItemClass", "item:InReplyTo", "message:From", "message:ToRecipients", "message:InternetMessageId", "message:IsRead",
+        "item:ItemClass", "item:InReplyTo", "message:From", "message:ToRecipients", "message:CcRecipients", "message:InternetMessageId", "message:IsRead",
         "item:Categories", X.Extended(LastVerbTag, "Integer"),
     ];
 
@@ -227,7 +227,8 @@ internal sealed partial class EwsMailProvider(ServiceConnection connection, EwsC
             m.Bool("HasAttachments"),
             m.Val("Preview"),
             security,
-            CategoriesOf(m));
+            CategoriesOf(m),
+            m.Get("CcRecipients") is { } cc ? [.. cc.Elements(X.T + "Mailbox").Select(AddressOf).OfType<MailAddress>()] : []);
     }
 
     internal static IReadOnlyList<string> CategoriesOf(XElement m) =>
@@ -430,6 +431,11 @@ internal sealed partial class EwsMailProvider(ServiceConnection connection, EwsC
             parts.Add("from:" + Quote(query.From));
         }
 
+        if (!string.IsNullOrWhiteSpace(query.To))
+        {
+            parts.Add(query.ToIncludesCc ? $"(to:{Quote(query.To)} OR cc:{Quote(query.To)})" : "to:" + Quote(query.To));
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
             parts.Add("subject:" + Quote(query.Subject));
@@ -443,6 +449,11 @@ internal sealed partial class EwsMailProvider(ServiceConnection connection, EwsC
         if (!string.IsNullOrWhiteSpace(query.Anywhere))
         {
             parts.Add(Quote(query.Anywhere));
+        }
+
+        if (query.AttachmentsOnly)
+        {
+            parts.Add("hasattachment:true");
         }
 
         return string.Join(" AND ", parts);

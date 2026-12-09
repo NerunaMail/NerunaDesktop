@@ -5,6 +5,10 @@
              xmlns:ctl="using:Neruna.Desktop.Controls"
              x:Class="Neruna.Desktop.Views.EventDetailsView"
              x:DataType="vm:EventDetailsViewModel">
+  <!-- Ctrl+C: the event, to paste it on another day in the calendar (Ctrl+V) -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Ctrl+C" Command="{Binding CopyEventCommand}" />
+  </UserControl.KeyBindings>
 
   <StackPanel>
     <Grid ColumnDefinitions="Auto,*">

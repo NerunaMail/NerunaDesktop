@@ -113,6 +113,9 @@ internal sealed partial class CalendarView : UserControl
     {
         InitializeComponent();
         ColumnMemory.Attach(this, "columns.calendar", 0);
+        // Takes the keyboard after a click on a day (Ctrl+V), without a focus frame around the page.
+        Focusable = true;
+        FocusAdorner = null;
         _nowTimer.Tick += (_, _) => (DataContext as CalendarViewModel)?.RefreshNow();
 
         // Ctrl+F into "Termine suchen", Ctrl+N a new event: MainWindow, for every page.
@@ -123,7 +126,44 @@ internal sealed partial class CalendarView : UserControl
                 CancelDrag();
                 e.Handled = true;
             }
+            // Ctrl+C / Ctrl+V: the event clicked last, onto the day clicked last – not while typing in a text box.
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.C or Key.V && DataContext is CalendarViewModel vm
+                     && e.Source is not TextBox)
+            {
+                if (e.Key == Key.C && vm.ClickedEvent is not null)
+                {
+                    vm.CopyEventCommand.Execute(null);
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.V && vm.PasteEventCommand.CanExecute(null))
+                {
+                    vm.PasteEventCommand.Execute(null);
+                    e.Handled = true;
+                }
+            }
         };
+
+        // Which event and which day were clicked last (left or right): Ctrl+C copies that event, Ctrl+V pastes on that day.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (DataContext is not CalendarViewModel vm || e.Source is not Visual source)
+            {
+                return;
+            }
+
+            var day = source.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<CalendarDay>().FirstOrDefault();
+            if (day is not null)
+            {
+                vm.ClickedDay = day.Date;
+            }
+
+            var data = source.GetSelfAndVisualAncestors().OfType<Button>().Select(b => b.DataContext).FirstOrDefault(d => d is CalendarEventItem or TimedEventItem);
+            vm.ClickedEvent = data as CalendarEventItem ?? (data as TimedEventItem)?.Item;
+            if (day is not null || vm.ClickedEvent is not null)
+            {
+                Focus(); // the keys come here, also after clicking free space
+            }
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // The navigator: drag over days (also into the second month) or Ctrl+click to show just those days.
         var navigator = this.FindControl<ItemsControl>("Navigator")!;
@@ -271,6 +311,7 @@ internal sealed partial class CalendarView : UserControl
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = T("Notiz zum Termin"), Command = vm.NewNoteCommand, CommandParameter = item });
             menu.Items.Add(new MenuItem { Header = T("Duplizieren"), Command = vm.DuplicateEventCommand, CommandParameter = item });
+            menu.Items.Add(new MenuItem { Header = T("Kopieren"), Command = vm.CopyEventCommand, CommandParameter = item, InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) });
             menu.Items.Add(new MenuItem { Header = T("Löschen"), Command = vm.DeleteEventCommand, CommandParameter = item, IsEnabled = canChange });
         }
 

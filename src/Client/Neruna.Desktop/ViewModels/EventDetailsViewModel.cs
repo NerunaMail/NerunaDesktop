@@ -18,6 +18,12 @@ internal sealed partial class EventDetailsViewModel : ViewModelBase
 {
     private readonly Func<bool?, Task> _edit;
 
+    /// <summary>Set by the calendar: remembers this event for Ctrl+V on another day.</summary>
+    public Action? CopyAction { get; set; }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void CopyEvent() => CopyAction?.Invoke();
+
     /// <param name="draft">The event (for an occurrence of a series: that occurrence).</param>
     /// <param name="series">The whole series: how it repeats (the occurrence itself has no rule of its own).</param>
     /// <param name="edit">Opens the editor: null for an event alone, true "Nur diesen Termin", false "Ganze Serie".</param>

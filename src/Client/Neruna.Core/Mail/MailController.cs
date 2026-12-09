@@ -863,7 +863,8 @@ public sealed class MailController(
                     if (provider.Capabilities.HasFlag(MailProviderCapabilities.ServerSearch))
                     {
                         var (found, more) = await provider.SearchAsync(folder, query, limitPerFolder, cancellationToken);
-                        hits.AddRange(found.Select(m => new MailSearchHit(folder, m)));
+                        // Not every server can ask for attachments: what it found is filtered here.
+                        hits.AddRange(found.Where(m => !query.AttachmentsOnly || m.HasAttachments).Select(m => new MailSearchHit(folder, m)));
                         truncated |= more;
                     }
                     else

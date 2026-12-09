@@ -106,6 +106,16 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
     public partial string SearchFrom { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string SearchTo { get; set; } = string.Empty;
+
+    /// <summary>0: the recipient in To only, 1: in To or Cc.</summary>
+    [ObservableProperty]
+    public partial int SearchToIndex { get; set; }
+
+    [ObservableProperty]
+    public partial bool SearchAttachmentsOnly { get; set; }
+
+    [ObservableProperty]
     public partial string SearchSubject { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -143,14 +153,17 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
         {
             SearchScopes = SearchScope.For(host.SearchAccounts);
             SearchScopeChoice = SearchScopes.FirstOrDefault(s => s.Folder is { } f && f == host.CurrentFolder) ?? SearchScopes.FirstOrDefault();
-            if (SearchBody.Length == 0 && SearchFrom.Length == 0 && SearchSubject.Length == 0)
+            if (SearchBody.Length == 0 && SearchFrom.Length == 0 && SearchTo.Length == 0 && SearchSubject.Length == 0)
             {
                 SearchBody = host.SearchText.Trim();
             }
         }
     }
 
-    /// <summary>"Suchen" in the advanced search: sender, subject and text in the chosen folders, on the server.</summary>
+    /// <summary>
+    /// "Suchen" in the advanced search: sender, recipient, subject, text and attachments in the chosen folders. A
+    /// recipient also in Cc asks the server at once: Cc is known here only for mail synced since Neruna keeps it.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanSearch))]
     private Task RunSearchAsync()
     {
@@ -159,9 +172,11 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
             return Task.CompletedTask;
         }
 
-        var query = new MailSearchQuery(Clean(SearchFrom), Clean(SearchSubject), Clean(SearchBody));
+        var query = new MailSearchQuery(Clean(SearchFrom), Clean(SearchSubject), Clean(SearchBody),
+            To: Clean(SearchTo), ToIncludesCc: SearchToIndex == 1, AttachmentsOnly: SearchAttachmentsOnly);
         CanSearchEverywhere = false;
-        return SearchAsync(query, scope.Folders(SearchSubfolders), scope.Describe(SearchSubfolders));
+        var folders = scope.Folders(SearchSubfolders);
+        return SearchAsync(query, folders, scope.Describe(SearchSubfolders), server: query.SearchesCc && folders.Any(f => !f.Account.IsReadOnly));
     }
 
     /// <summary>

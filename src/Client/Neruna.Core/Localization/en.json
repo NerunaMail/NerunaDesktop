@@ -3158,5 +3158,17 @@
   "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} does not answer as a mail server (IMAP). Please check the name or enter the settings yourself.",
   "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Settings checked on {0} – the password is tested when adding the account.",
   "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "No settings are published for this address. What is your mail server called? Neruna checks it and also looks for calendars and contacts there.",
-  "Antwort ändern": "Change answer"
+  "Antwort ändern": "Change answer",
+  "«{0}» kopiert – einen Tag anklicken und Ctrl+V drücken.": "«{0}» copied – click a day and press Ctrl+V.",
+  "«{0}» eingefügt: {1}": "«{0}» pasted: {1}",
+  "«{0}» kopiert – im Dateimanager oder in einer Mail einfügen": "«{0}» copied – paste it in the file manager or in a mail",
+  "Ordner für die Anhänge wählen": "Choose a folder for the attachments",
+  "{0} Anhänge gespeichert in {1}": "{0} attachments saved in {1}",
+  "Anhänge nicht gespeichert: {0}": "Attachments not saved: {0}",
+  "Alle speichern": "Save all",
+  "An & Cc": "To & Cc",
+  "Nur mit Anhang": "With attachments only",
+  "Empfänger": "Recipient",
+  "Erweiterte Suche: Absender, Empfänger, Betreff, Text, Ordner, Anhänge": "Advanced search: sender, recipient, subject, text, folder, attachments",
+  "Doppelklick öffnet den Anhang in seinem Programm": "Double-click opens the attachment in its program"
 }

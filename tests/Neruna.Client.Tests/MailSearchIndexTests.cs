@@ -61,6 +61,35 @@ public class MailSearchIndexTests
     }
 
     [Fact]
+    public async Task The_index_finds_by_recipient_to_or_also_cc_and_mail_with_attachments_only()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var env = await TestEnvironment.CreateAsync();
+        var connection = await env.AddAccountAsync(ServiceKind.Mail, FakeMailProviderFactory.Id);
+        var inboxList = env.MailServer.Folders["INBOX"];
+        env.MailServer.Deliver("INBOX", "An Anna", DateTimeOffset.UtcNow.AddHours(-3));
+        inboxList[^1] = inboxList[^1] with { To = [new MailAddress("Anna Muster", "anna@example.com")] };
+        env.MailServer.Deliver("INBOX", "Lea in Kopie", DateTimeOffset.UtcNow.AddHours(-2));
+        inboxList[^1] = inboxList[^1] with { To = [new MailAddress("Marco", "marco@example.com")], Cc = [new MailAddress("Lea", "lea@example.com")], HasAttachments = true };
+        await env.Mail.SyncAllAsync(ct);
+        var inbox = (await env.Mail.GetFoldersAsync(connection.Id, ct)).Single(f => f.RemoteId == "INBOX");
+        using var indexer = new MailSearchIndexer(env.Get<IMailSearchIndex>(), env.MailStore, env.Accounts, env.Get<ProviderRegistry>(), env.Get<ISettingsStore>(),
+            env.Mail, NullLogger<MailSearchIndexer>.Instance);
+        await indexer.SetServerTextEnabledAsync((await env.Accounts.GetAccountsAsync(ct)).Single(), false, ct);
+        await indexer.RunOnceAsync(ct);
+
+        async Task<string[]> Find(MailSearchQuery query) =>
+            [.. (await indexer.SearchAsync([inbox], query, cancellationToken: ct)).Hits.Select(h => h.Message.Subject).Order()];
+
+        Assert.Equal(["An Anna"], await Find(new MailSearchQuery(To: "muster")));
+        Assert.Empty(await Find(new MailSearchQuery(To: "lea")));
+        Assert.Equal(["Lea in Kopie"], await Find(new MailSearchQuery(To: "lea", ToIncludesCc: true)));
+        Assert.Equal(["Lea in Kopie"], await Find(new MailSearchQuery(To: "marco", ToIncludesCc: true)));
+        Assert.Equal(["Lea in Kopie"], await Find(new MailSearchQuery(AttachmentsOnly: true)));
+        Assert.Empty(await Find(new MailSearchQuery(Subject: "Anna", AttachmentsOnly: true)));
+    }
+
+    [Fact]
     public async Task The_text_of_mail_only_on_the_server_is_fetched_for_the_index_without_downloading_it()
     {
         var ct = TestContext.Current.CancellationToken;

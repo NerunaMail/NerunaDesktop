@@ -34,6 +34,31 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
             }
         });
+        // A dialog over the page (account setup, contact, subscription): Tab goes through its fields only. When the focus
+        // is still behind it (on the button that opened it, or on one its step hid), Tab goes to its first field.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.Tab || e.KeyModifiers is not (Avalonia.Input.KeyModifiers.None or Avalonia.Input.KeyModifiers.Shift)
+                || !OverlayHost.IsVisible)
+            {
+                return;
+            }
+
+            var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+            if (focused is not null && focused.IsEffectivelyVisible && Avalonia.VisualTree.VisualExtensions.IsVisualAncestorOf(OverlayHost, focused))
+            {
+                return;
+            }
+
+            var stops = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(OverlayHost).OfType<Avalonia.Input.InputElement>()
+                .Where(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled && Avalonia.Input.KeyboardNavigation.GetIsTabStop(c))
+                .ToList();
+            if (stops.Count > 0)
+            {
+                (e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift ? stops[^1] : stops[0]).Focus(Avalonia.Input.NavigationMethod.Tab);
+                e.Handled = true;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
             if (DataContext is MainWindowViewModel vm)

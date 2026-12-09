@@ -1090,6 +1090,7 @@ internal sealed partial class MailViewModel(
         {
             var contact = await recipients.FindContactAsync(address);
             pane.CanAddSender = offerContact && contact is null;
+            pane.IsSenderContact = contact is not null;
             if (contact?.Photo is { } photo)
             {
                 pane.SenderPhoto = await Task.Run(() => ContactPhotoBitmap.From(photo, 96));
@@ -2730,11 +2731,19 @@ internal sealed partial class MessageItemViewModel(MessageSummary summary, MailF
 
     /// <summary>Answered (IMAP \Answered) – also when answered with another mail program.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOnlyForwarded))]
     public partial bool IsAnswered { get; set; } = summary.Flags.HasFlag(MessageFlags.Answered);
 
     /// <summary>Forwarded (IMAP keyword $Forwarded).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOnlyForwarded))]
     public partial bool IsForwarded { get; set; } = summary.Flags.HasFlag(MessageFlags.Forwarded);
+
+    /// <summary>The table has one place for both: answered shows the reply arrow, forwarded only the forward arrow.</summary>
+    public bool IsOnlyForwarded => IsForwarded && !IsAnswered;
+
+    /// <summary>The table has one place for both: encrypted shows the lock, signed only the certificate.</summary>
+    public bool IsOnlySigned => IsSigned && !IsEncrypted;
 
     /// <summary>The tags offered (own and the organisation's); set by the mail page, which refreshes the items.</summary>
     internal static IReadOnlyList<MailTag> KnownTags { get; set; } = MailTagService.Defaults;

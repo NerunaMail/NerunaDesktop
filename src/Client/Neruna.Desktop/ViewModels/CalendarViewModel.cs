@@ -960,7 +960,10 @@ internal sealed partial class CalendarViewModel(CalendarController calendar, Tas
         var series = EventDraft.FromICalendar(stored.ICalendarData);
         var shown = occurrence.RecurrenceId is { } at ? EventDraft.FromOccurrence(stored.ICalendarData, at) : series;
         var color = Calendars.FirstOrDefault(c => c.Key == CalendarController.CalendarKey(occurrence.Calendar))?.Color ?? Palette[0];
-        var details = new EventDetailsViewModel(occurrence, shown, series, color, onlyThis => EditOccurrenceAsync(occurrence, onlyThis));
+        var details = new EventDetailsViewModel(occurrence, shown, series, color, onlyThis => EditOccurrenceAsync(occurrence, onlyThis))
+        {
+            CopyAction = () => Copy(occurrence),
+        };
         DetailsRequested?.Invoke(this, details);
     }
 
@@ -1055,9 +1058,94 @@ internal sealed partial class CalendarViewModel(CalendarController calendar, Tas
     [RelayCommand]
     private async Task DuplicateEventAsync(CalendarEventItem item)
     {
-        if (item.Occurrence.IsTask || await calendar.GetObjectAsync(item.Occurrence.Calendar, item.Occurrence.ObjectRemoteId) is not { } stored)
+        if (await CopyOfAsync(item.Occurrence) is { } copy)
+        {
+            await ShowEditorAsync(copy, null, item.Occurrence.Calendar.IsReadOnly ? null : item.Occurrence.Calendar);
+        }
+    }
+
+    // ── Ctrl+C / Ctrl+V: an event copied, pasted on another day at the same time ──
+
+    private CalendarOccurrence? _copied;
+
+    /// <summary>The event clicked last (Ctrl+C copies it); set by the view.</summary>
+    public CalendarEventItem? ClickedEvent { get; set; }
+
+    /// <summary>The day clicked last (Ctrl+V pastes there); set by the view.</summary>
+    public DateTime? ClickedDay { get; set; }
+
+    /// <summary>Ctrl+C or "Kopieren": remembers the event (not a task) to paste it on another day.</summary>
+    [RelayCommand]
+    private void CopyEvent(CalendarEventItem? item)
+    {
+        if ((item ?? ClickedEvent) is { } chosen)
+        {
+            Copy(chosen.Occurrence);
+        }
+    }
+
+    private void Copy(CalendarOccurrence occurrence)
+    {
+        if (occurrence.IsTask)
         {
             return;
+        }
+
+        _copied = occurrence;
+        PasteEventCommand.NotifyCanExecuteChanged();
+        StatusMessage?.Invoke(this, F("«{0}» kopiert – einen Tag anklicken und Ctrl+V drücken.", Title(occurrence)));
+    }
+
+    private bool CanPaste() => _copied is not null;
+
+    /// <summary>
+    /// Ctrl+V or "Einfügen": the copied event on the day clicked last (else its own day) – same time and duration,
+    /// title, place, text, reminder and categories; without attendees or meeting, so nobody is invited by it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPaste))]
+    private async Task PasteEventAsync(DateTime? day)
+    {
+        if (_copied is not { } copied || await CopyOfAsync(copied) is not { } copy)
+        {
+            return;
+        }
+
+        var target = day ?? ClickedDay ?? copy.Start.Date;
+        var shift = target.Date - copy.Start.Date;
+        copy = copy with { Start = copy.Start + shift, End = copy.End + shift };
+        var into = copied.Calendar.IsReadOnly
+            ? Calendars.FirstOrDefault(c => c.IsSelected && !c.Info.IsReadOnly)?.Info
+              ?? Calendars.Select(c => c.Info).FirstOrDefault(c => !c.IsReadOnly && c.HasEvents)
+            : copied.Calendar;
+        if (into is null)
+        {
+            StatusMessage?.Invoke(this, T("Dieser Kalender kann nicht geändert werden."));
+            return;
+        }
+
+        try
+        {
+            await calendar.SaveEventAsync(into, copy);
+            StatusMessage?.Invoke(this, F("«{0}» eingefügt: {1}", Title(copied), copy.IsAllDay ? $"{copy.Start:ddd d.M.}" : $"{copy.Start:ddd d.M. HH:mm}–{copy.End:HH:mm}"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            StatusMessage?.Invoke(this, T("Speichern fehlgeschlagen: ") + ex.Message);
+        }
+        finally
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private static string Title(CalendarOccurrence occurrence) => string.IsNullOrWhiteSpace(occurrence.Summary) ? T("Termin") : occurrence.Summary;
+
+    /// <summary>The event as a new one: same content, no attendees, organizer or meeting; an occurrence of a series alone.</summary>
+    private async Task<EventDraft?> CopyOfAsync(CalendarOccurrence occurrence)
+    {
+        if (occurrence.IsTask || await calendar.GetObjectAsync(occurrence.Calendar, occurrence.ObjectRemoteId) is not { } stored)
+        {
+            return null;
         }
 
         var original = EventDraft.FromICalendar(stored.ICalendarData);
@@ -1071,13 +1159,13 @@ internal sealed partial class CalendarViewModel(CalendarController calendar, Tas
         };
 
         // An occurrence of a series: a single event on that day.
-        if (item.Occurrence.IsRecurring)
+        if (occurrence.IsRecurring)
         {
-            var offset = item.Occurrence.IsAllDay ? item.Occurrence.Start.Date - original.Start.Date : item.Occurrence.Start.LocalDateTime - original.Start;
+            var offset = occurrence.IsAllDay ? occurrence.Start.Date - original.Start.Date : occurrence.Start.LocalDateTime - original.Start;
             copy = copy with { Start = original.Start + offset, End = original.End + offset, Recurrence = RecurrenceKind.None };
         }
 
-        await ShowEditorAsync(copy, null, item.Occurrence.Calendar.IsReadOnly ? null : item.Occurrence.Calendar);
+        return copy;
     }
 
     /// <summary>Deletes the event (of a series: this occurrence or the whole series) after asking; attendees or the organizer are told as in the editor.</summary>

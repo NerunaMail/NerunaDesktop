@@ -71,6 +71,7 @@ internal sealed partial class MailView : UserControl
         {
             if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && !e.Handled && ViewModel is { } current && DeletesMessage(current))
             {
+                _deletedByKey = true;
                 current.DeleteCommand.Execute(null);
                 e.Handled = true;
             }
@@ -113,7 +114,9 @@ internal sealed partial class MailView : UserControl
                 vm.SelectedMessages = list.SelectedItems?.OfType<MessageItemViewModel>().ToList() ?? [];
             }
 
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => KeepListFocus(list), Avalonia.Threading.DispatcherPriority.Background);
+            // Before waiting key presses (Loaded runs ahead of Input): Delete pressed quickly again must find the
+            // focus on the next message already, not on the window.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => KeepListFocus(list), Avalonia.Threading.DispatcherPriority.Loaded);
         };
 
         // Table: the column heads take the kept widths; after a border was dragged, the new ones are kept.
@@ -232,12 +235,53 @@ internal sealed partial class MailView : UserControl
 
     private MailViewModel? ViewModel => DataContext as MailViewModel;
 
+    private bool _deletedByKey;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (TopLevel.GetTopLevel(this) is { } top)
+        {
+            top.AddHandler(KeyDownEvent, OnWindowKeyDown);
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        TopLevel.GetTopLevel(this)?.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    // The deleted message's row had the focus; until the next one takes it over, the focus is on the window and a
+    // Delete would never reach this page. Taken here, as long as the mails are shown and nothing else has the focus.
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None || !IsEffectivelyVisible
+            || ViewModel is not { Compose: null } vm || TopLevel.GetTopLevel(this) is not { } top
+            || top.DataContext is MainWindowViewModel { Overlay: not null })
+        {
+            return;
+        }
+
+        var focused = top.FocusManager?.GetFocusedElement() as Visual;
+        if ((focused is null or TopLevel || !focused.IsAttachedToVisualTree()) && vm.DeleteCommand.CanExecute(null))
+        {
+            _deletedByKey = true;
+            vm.DeleteCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     // Deleting or moving removes the focused message from the list, and the focus would end up nowhere: the next
     // Delete would do nothing until the next message is clicked. The newly selected message takes the focus over.
     private void KeepListFocus(ListBox list)
     {
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
-        var lost = focused is null or TopLevel || !focused.IsAttachedToVisualTree();
+        // Deleted with the key while reading (the focus in the mail): the mail shown next is still loading and would
+        // swallow the next Delete – the list takes the keys over.
+        var lost = focused is null or TopLevel || !focused.IsAttachedToVisualTree()
+                   || (_deletedByKey && this.FindControl<Border>("ReadingPaneBox") is { } pane && (focused == pane || focused.GetVisualAncestors().Contains(pane)));
+        _deletedByKey = false;
         if ((!lost && focused?.FindAncestorOfType<ListBox>(includeSelf: true) != list) || list.SelectedItem is not { } selected)
         {
             return;
@@ -251,6 +295,11 @@ internal sealed partial class MailView : UserControl
         }
 
         list.ScrollIntoView(selected);
+        if (list.ContainerFromItem(selected) is null)
+        {
+            list.UpdateLayout(); // the rebuilt list has no container for it yet
+        }
+
         if (list.ContainerFromItem(selected) is ListBoxItem item && !item.IsFocused)
         {
             item.Focus(NavigationMethod.Directional);

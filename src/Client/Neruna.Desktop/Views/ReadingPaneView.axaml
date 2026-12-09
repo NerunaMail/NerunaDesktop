@@ -62,7 +62,31 @@
           <!-- A grid, not a horizontal stack: the sender gets the width there is and wraps, instead of running under
                «Sicherheit prüfen». Left-aligned, so the button stays right after the name. -->
           <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
-            <SelectableTextBlock Text="{Binding From}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Grid.Styles>
+              <Style Selector="Button.sender">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+              </Style>
+              <Style Selector="Button.sender:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+              </Style>
+            </Grid.Styles>
+            <!-- The sender: a click or right-click opens the same menu as on each recipient -->
+            <Button Classes="sender" Click="OnRecipientClick" VerticalAlignment="Center" ToolTip.Tip="{Binding Sender.Address, FallbackValue={x:Null}}">
+              <TextBlock Text="{Binding From}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <Button.ContextFlyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                  <MenuItem Header="{l:T 'E-Mail-Adresse kopieren'}" Click="OnCopySender" />
+                  <MenuItem Header="{Binding SenderMailToText}" Command="{Binding MailToSenderCommand}" />
+                  <MenuItem Header="{l:T 'Kontakt anzeigen'}" IsVisible="{Binding IsSenderContact}" Command="{Binding ShowSenderContactCommand}" />
+                  <MenuItem Header="{l:T 'Zu Kontakten hinzufügen'}" IsVisible="{Binding CanAddSender}" Command="{Binding AddSenderContactCommand}" />
+                </MenuFlyout>
+              </Button.ContextFlyout>
+            </Button>
             <!-- The sender is in no address book: save as a contact in one click -->
             <Button Grid.Column="1" Classes="command" Padding="5,2" Margin="4,0,0,0" VerticalAlignment="Center" Command="{Binding AddSenderContactCommand}" IsVisible="{Binding CanAddSender}"
                     ToolTip.Tip="{l:T 'Absender als Kontakt speichern'}">
@@ -393,7 +417,11 @@
       </StackPanel>
 
       <!-- Attachments -->
-      <ItemsControl Grid.Row="5" ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}" Margin="24,0,24,8">
+      <DockPanel Grid.Row="5" IsVisible="{Binding HasAttachments}" Margin="24,0,24,8">
+      <!-- Several attachments: all at once into one folder -->
+      <Button DockPanel.Dock="Right" Classes="command" Content="{l:T 'Alle speichern'}" Command="{Binding SaveAllAttachmentsCommand}"
+              IsVisible="{Binding HasSeveralAttachments}" FontSize="12" Padding="6,2" VerticalAlignment="Top" Margin="6,3,0,0" />
+      <ItemsControl ItemsSource="{Binding Attachments}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <WrapPanel />
@@ -402,8 +430,8 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:AttachmentViewModel">
             <!-- Images and PDFs: a click shows them in the reading pane (again: back to the message) -->
-            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,6"
-                    Classes.previewed="{Binding IsPreviewed}">
+            <Border Classes="attachment" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,6"
+                    Classes.previewed="{Binding IsPreviewed}" ToolTip.Tip="{l:T 'Doppelklick öffnet den Anhang in seinem Programm'}">
               <Border.Styles>
                 <Style Selector="Border.previewed">
                   <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
@@ -419,10 +447,22 @@
                 <TextBlock Classes="subtle" FontSize="11" Text="{Binding SizeText}" VerticalAlignment="Center" />
                 <Button Classes="command" Padding="4,0" Command="{Binding SaveCommand}" Content="{l:T 'Speichern'}" FontSize="12" />
               </StackPanel>
+              <!-- Right click: the same and more, Ctrl+C copies the file -->
+              <Border.ContextFlyout>
+                <MenuFlyout>
+                  <MenuItem Header="{l:T 'Öffnen'}" Command="{Binding OpenCommand}" />
+                  <MenuItem Header="{l:T 'Speichern unter …'}" Command="{Binding SaveCommand}" />
+                  <MenuItem Header="{l:T 'Kopieren'}" Command="{Binding CopyCommand}" InputGesture="Ctrl+C" />
+                </MenuFlyout>
+              </Border.ContextFlyout>
+              <Border.KeyBindings>
+                <KeyBinding Gesture="Ctrl+C" Command="{Binding CopyCommand}" />
+              </Border.KeyBindings>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      </DockPanel>
 
       <!-- "Zusammenfassen": first the question, as the whole mail goes to the AI -->
       <Border Grid.Row="6" IsVisible="{Binding IsSummaryConfirming}" Margin="24,0,24,10" CornerRadius="6" Padding="14,10" Background="{DynamicResource WarnBackgroundBrush}">

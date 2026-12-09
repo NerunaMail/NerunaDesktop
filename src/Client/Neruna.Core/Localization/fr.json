@@ -3158,5 +3158,17 @@
   "{0} antwortet nicht als Mailserver (IMAP). Bitte den Namen prüfen oder die Einstellungen selbst eintragen.": "{0} ne répond pas comme serveur de messagerie (IMAP). Veuillez vérifier le nom ou saisir les réglages vous-même.",
   "Einstellungen auf {0} geprüft – das Passwort wird beim Hinzufügen getestet.": "Réglages vérifiés sur {0} – le mot de passe est testé lors de l'ajout.",
   "Für diese Adresse sind keine Einstellungen veröffentlicht. Wie heisst Ihr Mailserver? Neruna prüft ihn und sucht dort auch Kalender und Kontakte.": "Aucun réglage n'est publié pour cette adresse. Comment s'appelle votre serveur de messagerie ? Neruna le vérifie et y cherche aussi calendriers et contacts.",
-  "Antwort ändern": "Modifier la réponse"
+  "Antwort ändern": "Modifier la réponse",
+  "«{0}» kopiert – einen Tag anklicken und Ctrl+V drücken.": "«{0}» copié – cliquez sur un jour et appuyez sur Ctrl+V.",
+  "«{0}» eingefügt: {1}": "«{0}» collé : {1}",
+  "«{0}» kopiert – im Dateimanager oder in einer Mail einfügen": "«{0}» copié – collez-le dans l’explorateur de fichiers ou dans un e-mail",
+  "Ordner für die Anhänge wählen": "Choisir un dossier pour les pièces jointes",
+  "{0} Anhänge gespeichert in {1}": "{0} pièces jointes enregistrées dans {1}",
+  "Anhänge nicht gespeichert: {0}": "Pièces jointes non enregistrées : {0}",
+  "Alle speichern": "Tout enregistrer",
+  "An & Cc": "À & Cc",
+  "Nur mit Anhang": "Uniquement avec pièce jointe",
+  "Empfänger": "Destinataire",
+  "Erweiterte Suche: Absender, Empfänger, Betreff, Text, Ordner, Anhänge": "Recherche avancée : expéditeur, destinataire, objet, texte, dossier, pièces jointes",
+  "Doppelklick öffnet den Anhang in seinem Programm": "Un double-clic ouvre la pièce jointe dans son programme"
 }

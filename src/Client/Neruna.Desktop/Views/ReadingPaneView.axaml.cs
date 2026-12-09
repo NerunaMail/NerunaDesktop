@@ -13,6 +13,19 @@ internal sealed partial class ReadingPaneView : UserControl
     public ReadingPaneView()
     {
         InitializeComponent();
+
+        // A double click on an attachment opens it in its program – also a PDF or a picture, which a single click shows
+        // here (the two clicks before toggled that preview on and off again).
+        AddHandler(DoubleTappedEvent, (_, e) =>
+        {
+            if (e.Source is Visual source && Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualAncestors(source)
+                    .OfType<Control>().Select(c => c.DataContext).OfType<AttachmentViewModel>().FirstOrDefault() is { } attachment
+                && Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualAncestors(source).OfType<Border>().Any(b => b.Classes.Contains("attachment")))
+            {
+                attachment.OpenCommand.Execute(null);
+                e.Handled = true;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         // Another mail: one line again. A new width can cut the lines (or no longer): the hint follows.
         DataContextChanged += (_, _) => ShowRecipients(expanded: false);
         ToLine.SizeChanged += (_, _) => PostRecipientsCheck();
@@ -118,6 +131,14 @@ internal sealed partial class ReadingPaneView : UserControl
         if (sender is MenuItem { DataContext: RecipientItem recipient } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
             await clipboard.SetTextAsync(recipient.Address);
+        }
+    }
+
+    private async void OnCopySender(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is ReadingPaneViewModel { Sender: { } from } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(from.Address);
         }
     }
 

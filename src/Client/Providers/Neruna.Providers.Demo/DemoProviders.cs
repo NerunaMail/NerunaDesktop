@@ -114,10 +114,12 @@ internal sealed class DemoMailProvider(Guid connectionId) : IMailProvider, IAuto
                 new MailAddress(x.Message.FromName, x.Message.FromAddress),
                 [Recipient(x.Message.Folder)],
                 now.AddMinutes(-x.Message.MinutesAgo),
-                (x.Message.Seen ? MessageFlags.Seen : MessageFlags.None) | (x.Message.Flagged ? MessageFlags.Flagged : MessageFlags.None),
+                (x.Message.Seen ? MessageFlags.Seen : MessageFlags.None) | (x.Message.Flagged ? MessageFlags.Flagged : MessageFlags.None)
+                    | x.Index switch { 3 => MessageFlags.Answered, 6 => MessageFlags.Forwarded, _ => MessageFlags.None },
                 2048,
                 x.Message.Attachment,
                 x.Message.Body.ReplaceLineEndings(" "),
+                x.Index == 3 ? MessageSecurity.Signed : MessageSecurity.None,
                 Keywords: x.Index switch { 0 => ["$label1"], 2 => ["$label2", "$label4"], _ => null }))
             .ToList();
 

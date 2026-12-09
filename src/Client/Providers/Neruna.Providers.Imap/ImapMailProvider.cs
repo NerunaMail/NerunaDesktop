@@ -429,6 +429,12 @@ public sealed partial class ImapMailProvider(
             search = search.And(SearchQuery.FromContains(query.From.Trim()));
         }
 
+        if (!string.IsNullOrWhiteSpace(query.To))
+        {
+            var to = SearchQuery.ToContains(query.To.Trim());
+            search = search.And(query.ToIncludesCc ? to.Or(SearchQuery.CcContains(query.To.Trim())) : to);
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
             search = search.And(SearchQuery.SubjectContains(query.Subject.Trim()));
@@ -912,7 +918,8 @@ public sealed partial class ImapMailProvider(
             HasRealAttachments(summary),
             summary.PreviewText,
             SecurityOf(summary.Body?.ContentType),
-            TagsOf(summary.Keywords));
+            TagsOf(summary.Keywords),
+            envelope is null ? null : [.. envelope.Cc.Mailboxes.Select(m => new MailAddress(m.Name, m.Address))]);
     }
 
     /// <summary>

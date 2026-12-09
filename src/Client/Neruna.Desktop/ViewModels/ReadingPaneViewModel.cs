@@ -124,6 +124,7 @@ internal sealed partial class ReadingPaneViewModel : ViewModelBase
         foreach (var attachment in attachments)
         {
             attachment.TogglePreview = TogglePreview;
+            attachment.Copied = name => ExportStatus = F("«{0}» kopiert – im Dateimanager oder in einer Mail einfügen", name);
         }
     }
 
@@ -360,6 +361,33 @@ internal sealed partial class ReadingPaneViewModel : ViewModelBase
 
     public bool HasAttachments => Attachments.Count > 0;
 
+    /// <summary>"Alle speichern" beside the attachments: more than one.</summary>
+    public bool HasSeveralAttachments => Attachments.Count > 1;
+
+    /// <summary>"Alle speichern": every attachment into one folder (taken names get "(2)").</summary>
+    [RelayCommand]
+    private async Task SaveAllAttachmentsAsync()
+    {
+        if (ExportFiles is not { } files || Attachments.Count == 0 || await files.PickFolderAsync(T("Ordner für die Anhänge wählen")) is not { } folder)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var attachment in Attachments)
+            {
+                await attachment.SaveToFolderAsync(folder);
+            }
+
+            ExportStatus = F("{0} Anhänge gespeichert in {1}", Attachments.Count, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ExportStatus = F("Anhänge nicht gespeichert: {0}", ex.Message);
+        }
+    }
+
     public bool AllowsRemoteContent { get; }
 
     public bool HasBlockedRemoteContent => _content?.HasBlockedRemoteContent ?? false;
@@ -441,6 +469,31 @@ internal sealed partial class ReadingPaneViewModel : ViewModelBase
 
     /// <summary>Opens the contact editor with the sender; the action given is called once the contact was saved.</summary>
     public Action<Action>? AddSender { get; set; }
+
+    /// <summary>The sender is in an address book: "Kontakt anzeigen" in the menu on the sender.</summary>
+    [ObservableProperty]
+    public partial bool IsSenderContact { get; set; }
+
+    /// <summary>"Neue E-Mail an …" in the menu on the sender, as on each recipient.</summary>
+    public string SenderMailToText => F("Neue E-Mail an {0}", Sender?.Name ?? Sender?.Address);
+
+    [RelayCommand]
+    private void MailToSender()
+    {
+        if (Sender is { } sender)
+        {
+            MailTo?.Invoke(sender);
+        }
+    }
+
+    [RelayCommand]
+    private void ShowSenderContact()
+    {
+        if (Sender is { } sender)
+        {
+            ShowContact?.Invoke(sender);
+        }
+    }
 
     [RelayCommand]
     private void AddSenderContact() => AddSender?.Invoke(() => CanAddSender = false); // hidden once saved, not on "Abbrechen"
@@ -960,6 +1013,22 @@ internal sealed partial class AttachmentViewModel(MimeEntity entity, IFileServic
 
     [RelayCommand]
     private async Task OpenAsync() => await files.OpenAsync(FileName, WriteToAsync);
+
+    /// <summary>"Kopieren": the attachment as a file on the clipboard, to paste it in the file manager or another mail.</summary>
+    [RelayCommand]
+    private async Task CopyAsync()
+    {
+        if (await files.CopyFileAsync(FileName, WriteToAsync))
+        {
+            Copied?.Invoke(FileName);
+        }
+    }
+
+    /// <summary>Set by the reading pane: tells that the attachment is on the clipboard.</summary>
+    internal Action<string>? Copied { get; set; }
+
+    /// <summary>Into a folder chosen once for all attachments ("Alle speichern").</summary>
+    public Task<string> SaveToFolderAsync(string folder) => files.SaveToFolderAsync(folder, FileName, WriteToAsync);
 
     [RelayCommand]
     private async Task SaveAsync()

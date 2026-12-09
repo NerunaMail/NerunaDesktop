@@ -99,7 +99,7 @@ public interface IMailSearchIndex
     Task SaveSearchEntriesAsync(IReadOnlyList<(long Id, SearchDocument Document, int Level)> entries, CancellationToken cancellationToken = default);
 
     /// <summary>The newest messages matching <paramref name="match"/> (FTS5 syntax) in the given folders.</summary>
-    Task<IReadOnlyList<MailSearchHit>> SearchIndexAsync(string match, IReadOnlyCollection<MailFolder> folders, int limit, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<MailSearchHit>> SearchIndexAsync(string match, IReadOnlyCollection<MailFolder> folders, int limit, bool attachmentsOnly = false, CancellationToken cancellationToken = default);
 
     Task<SearchIndexStatus> GetSearchStatusAsync(Guid connectionId, CancellationToken cancellationToken = default);
 

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Neruna.Core.Security;
@@ -33,6 +34,15 @@ internal interface IFileService
     Task<bool> OpenAsync(string fileName, Func<Stream, Task> writeContent);
 
     Task OpenFolderAsync(string path);
+
+    /// <summary>
+    /// Puts the content as a file on the clipboard (to paste it in the file manager or another program): written to a
+    /// private temp file first, marked as coming from the internet like an opened attachment.
+    /// </summary>
+    Task<bool> CopyFileAsync(string fileName, Func<Stream, Task> writeContent);
+
+    /// <summary>Writes the content into the folder under the name, "name (2).ext" if it is taken; returns the file written.</summary>
+    Task<string> SaveToFolderAsync(string folder, string fileName, Func<Stream, Task> writeContent);
 
     /// <summary>Sends the file to the default printer (Windows: its program's "print"; macOS and Linux: lp).</summary>
     Task PrintAsync(string fileName, byte[] content);
@@ -144,6 +154,56 @@ internal sealed class FileService : IFileService
         OpenedAttachments.MarkAsFromInternet(path);
         await window.Launcher.LaunchFileInfoAsync(new FileInfo(path));
         return true;
+    }
+
+    public async Task<bool> CopyFileAsync(string fileName, Func<Stream, Task> writeContent)
+    {
+        ArgumentNullException.ThrowIfNull(writeContent);
+        if (Window is not { Clipboard: { } clipboard } window)
+        {
+            return false;
+        }
+
+        var path = Path.Combine(OpenedAttachments.CreateFolder(), SanitizeFileName(fileName));
+        await using (var file = File.Create(path))
+        {
+            await writeContent(file);
+        }
+
+        OpenedAttachments.MarkAsFromInternet(path);
+        if (await window.StorageProvider.TryGetFileFromPathAsync(path) is not { } item)
+        {
+            return false;
+        }
+
+        await clipboard.SetFileAsync(item);
+        return true;
+    }
+
+    public async Task<string> SaveToFolderAsync(string folder, string fileName, Func<Stream, Task> writeContent)
+    {
+        ArgumentNullException.ThrowIfNull(writeContent);
+        var path = FreePath(folder, SanitizeFileName(fileName));
+        await using (var file = new FileStream(path, FileMode.CreateNew))
+        {
+            await writeContent(file);
+        }
+
+        return path;
+    }
+
+    /// <summary>The name in the folder, or "name (2).ext", "name (3).ext" … if it is taken.</summary>
+    internal static string FreePath(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = Path.GetExtension(name);
+        for (var i = 2; File.Exists(path) || Directory.Exists(path); i++)
+        {
+            path = Path.Combine(folder, $"{stem} ({i}){extension}");
+        }
+
+        return path;
     }
 
     // Asked over the window in front (a message window, or the main window).

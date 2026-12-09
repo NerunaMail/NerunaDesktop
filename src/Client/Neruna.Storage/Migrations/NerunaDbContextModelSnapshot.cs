@@ -314,6 +314,9 @@ namespace Neruna.Storage.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CcJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("DateUnixMs")
                         .HasColumnType("INTEGER");
 

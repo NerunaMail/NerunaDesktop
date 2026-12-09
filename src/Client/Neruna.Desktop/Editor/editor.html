@@ -412,6 +412,37 @@
     if (anchor && anchor.node && editor.contains(anchor.node)) selection.collapse(anchor.node, anchor.offset);
   }
 
+  // A list made from a line stays inside that line's block in the browsers ("<div><ul>…</ul></div>"), and the lines
+  // typed after it (Enter twice) become blocks inside that block too – lines without paragraph spacing, in the editor
+  // and in the sent mail. Such a block is split: the list and the lines after it become paragraphs of their own.
+  function liftLists() {
+    var wrappers = Array.prototype.filter.call(editor.children, function (el) {
+      return (el.tagName === "DIV" || el.tagName === "P") && !el.id && !el.className
+        && Array.prototype.some.call(el.children, function (c) { return c.tagName === "UL" || c.tagName === "OL"; });
+    });
+    if (wrappers.length === 0) return;
+    var selection = window.getSelection();
+    var anchor = selection.rangeCount ? { node: selection.anchorNode, offset: selection.anchorOffset } : null;
+    wrappers.forEach(function (wrapper) {
+      var line = null;
+      Array.prototype.slice.call(wrapper.childNodes).forEach(function (n) {
+        if (n.nodeType === 1 && /^(UL|OL|DIV|P|BLOCKQUOTE|TABLE|PRE|H[1-6]|HR)$/.test(n.tagName)) {
+          editor.insertBefore(n, wrapper);
+          line = null;
+        } else if (n.nodeType === 1 || n.nodeValue.length > 0) {
+          if (!line) {
+            line = document.createElement(wrapper.tagName);
+            if (wrapper.getAttribute("style")) line.setAttribute("style", wrapper.getAttribute("style"));
+            editor.insertBefore(line, wrapper);
+          }
+          line.appendChild(n);
+        }
+      });
+      editor.removeChild(wrapper);
+    });
+    if (anchor && anchor.node && editor.contains(anchor.node)) selection.collapse(anchor.node, anchor.offset);
+  }
+
   // Tables (forms from text templates): Tab goes to the next cell, Shift+Tab back; Tab in the last cell adds a row.
   function currentCell() {
     var selection = window.getSelection();
@@ -585,6 +616,86 @@
       if (caret) linkBefore(caret.startContainer, caret.startOffset);
     }
   }, true);
+  // Text copied from a mail read in the dark theme carries the dark page's colours (light grey text, the dark
+  // background, the light link blue): pasted like that, the mail went out with white text. Those colours are taken
+  // out, so the text follows the editor's colour; the sender's own colours (a red word, a coloured box) stay.
+  function rgbOf(value) {
+    var v = (value || "").trim().toLowerCase(), m;
+    if (v === "white") return [255, 255, 255];
+    if (v === "black") return [0, 0, 0];
+    if ((m = /^#([0-9a-f]{3})$/.exec(v))) return m[1].split("").map(function (c) { return parseInt(c + c, 16); });
+    if ((m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(v))) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    if ((m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(v))) {
+      if (m[4] !== undefined && parseFloat(m[4]) === 0) return null; // transparent
+      return [+m[1], +m[2], +m[3]];
+    }
+    return null;
+  }
+  function luminance(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function chroma(c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); }
+  /** Light grey or white text (the dark page's text) or its link blue #6CB8F6. */
+  function darkPageText(value) {
+    var c = rgbOf(value);
+    return !!c && ((luminance(c) >= 160 && chroma(c) < 40) || (c[0] === 108 && c[1] === 184 && c[2] === 246));
+  }
+  /** A dark grey or black background (the dark page). */
+  function darkPageBackground(value) {
+    var c = rgbOf(value);
+    return !!c && luminance(c) < 90 && chroma(c) < 40;
+  }
+  /** The pasted HTML without the dark page's colours; null when it has none (pasted as the browser does it). */
+  function withoutDarkPage(html) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var changed = false;
+    (function walk(el, onOwnBackground) {
+      Array.prototype.forEach.call(el.children, function (child) {
+        var own = onOwnBackground;
+        var style = child.style;
+        if (style) {
+          var background = style.backgroundColor;
+          if (background && darkPageBackground(background)) {
+            style.removeProperty("background-color");
+            if (/^\s*(#|rgb|black)/i.test(style.background || "")) style.removeProperty("background");
+            changed = true;
+          } else if (background && rgbOf(background)) {
+            own = true;
+          }
+          if (!own && style.color && darkPageText(style.color)) {
+            style.removeProperty("color");
+            changed = true;
+          }
+          if (child.getAttribute("style") === "") child.removeAttribute("style");
+        }
+        if (child.hasAttribute("bgcolor")) {
+          if (darkPageBackground(child.getAttribute("bgcolor"))) { child.removeAttribute("bgcolor"); changed = true; }
+          else own = true;
+        }
+        if (!own && child.tagName === "FONT" && darkPageText(child.getAttribute("color"))) {
+          child.removeAttribute("color");
+          changed = true;
+        }
+        walk(child, own);
+      });
+    })(doc.body, false);
+    if (!changed) return null;
+    // Inserted as HTML: nothing that runs.
+    Array.prototype.forEach.call(doc.body.querySelectorAll("script, iframe, object, embed, style, meta, link"), function (n) { n.remove(); });
+    Array.prototype.forEach.call(doc.body.querySelectorAll("*"), function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name);
+      });
+    });
+    return doc.body.innerHTML;
+  }
+  editor.addEventListener("paste", function (e) {
+    if (e.defaultPrevented || !e.clipboardData) return;
+    var html = e.clipboardData.getData("text/html");
+    var clean = html ? withoutDarkPage(html) : null;
+    if (clean === null) return;
+    e.preventDefault();
+    exec("insertHTML", clean);
+  });
+
   // Plain text with addresses (e.g. copied from the address bar): pasted with links. Only an address onto a
   // selection: the selected text becomes the link. Pasted HTML keeps its own links.
   editor.addEventListener("paste", function (e) {
@@ -620,7 +731,7 @@
     // A new item (Enter) in a checklist starts unticked, also after a ticked one.
     var item = selectionElement().closest ? selectionElement().closest("li") : null;
     if (item && checklistAt(item) && (!item.hasAttribute("data-checked") || (e.inputType === "insertParagraph" && !item.textContent.trim()))) setChecked(item, false);
-    ensureBlocks(); post({ type: "changed" }); scheduleState();
+    ensureBlocks(); liftLists(); post({ type: "changed" }); scheduleState();
   });
   document.addEventListener("selectionchange", scheduleState);
 

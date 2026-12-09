@@ -384,17 +384,30 @@ public sealed class MailSearchIndexer : IDisposable
         var enabled = await EnabledConnectionsAsync(cancellationToken);
         var hits = new List<MailSearchHit>();
         var indexed = folders.Where(f => enabled.Contains(f.ConnectionId)).ToList();
-        if (indexed.Count > 0 && MatchFor(query) is { } match)
+        var match = MatchFor(query);
+        if (indexed.Count > 0 && match is not null)
         {
-            hits.AddRange(await _index.SearchIndexAsync(match, indexed, limit + 1, cancellationToken));
+            hits.AddRange(await _index.SearchIndexAsync(match, indexed, limit + 1, query.AttachmentsOnly, cancellationToken));
         }
 
-        foreach (var folder in folders.Where(f => !enabled.Contains(f.ConnectionId)))
+        // Through the stored list: accounts without index; and what the index cannot answer – only "mit Anhang"
+        // asked, or the recipient in Cc (the index knows To only; the other fields then through the preview).
+        var rest = query with { To = null, ToIncludesCc = false };
+        foreach (var folder in folders)
         {
+            Func<MessageSummary, bool>? test = !enabled.Contains(folder.ConnectionId) || match is null ? query.Matches
+                : query.SearchesCc ? m => MailSearchQuery.HasRecipient(m.Cc ?? [], query.To) && rest.Matches(m)
+                : null;
+            if (test is null)
+            {
+                continue;
+            }
+
             var stored = await _store.GetMessagesAsync(folder.ConnectionId, folder.RemoteId, 0, int.MaxValue, cancellationToken);
-            hits.AddRange(stored.Where(query.Matches).Take(limit + 1).Select(m => new MailSearchHit(folder, m)));
+            hits.AddRange(stored.Where(test).Take(limit + 1).Select(m => new MailSearchHit(folder, m)));
         }
 
+        hits = [.. hits.DistinctBy(h => (h.Folder.ConnectionId, h.Folder.RemoteId, h.Message.RemoteId))];
         var sorted = hits.OrderByDescending(h => h.Message.Date).ToList();
         return new MailSearchResult([.. sorted.Take(limit)], [], sorted.Count > limit);
     }
@@ -440,6 +453,7 @@ public sealed class MailSearchIndexer : IDisposable
         }
 
         Add(query.From, "{Sender}");
+        Add(query.To, "{Recipients}");
         Add(query.Subject, "{Subject}");
         Add(query.Text, "{Body Attachments}");
         Add(query.Anywhere, null);

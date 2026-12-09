@@ -500,3 +500,49 @@ def test_an_address_pasted_onto_a_selection_links_the_selection(page):
     select_all(page)
     paste_text(page, "https://neruna.org/preise")
     assert links(page) == [["https://neruna.org/preise", "Preise"]]
+
+
+def test_lines_after_a_list_are_paragraphs_with_spacing(page):
+    page.keyboard.type("Vorher")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Punkt")
+    page.evaluate("neruna.exec('insertUnorderedList')")
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Zwei")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Nachher")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Weiter")
+    # The list and the lines after it are blocks of their own (not inside the line the list was made from), so each
+    # line after the list gets the paragraph spacing – in the editor and in the sent mail.
+    tags = page.evaluate("Array.from(document.getElementById('editor').children).map(e => e.tagName + ':' + e.textContent)")
+    assert tags == ["DIV:Vorher", "UL:PunktZwei", "DIV:Nachher", "DIV:Weiter"]
+    html = page.evaluate("neruna.getHtml()")
+    assert 'margin: 0px 0px 0.5em;">Nachher' in html and 'margin-bottom: 0.5em; padding-left' in html
+
+
+def paste_html(page, html):
+    page.evaluate("""html => { const data = new DataTransfer(); data.setData('text/html', html);
+                     document.getElementById('editor').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }""", html)
+
+
+def test_text_copied_from_the_dark_reading_pane_loses_the_dark_colours(page):
+    paste_html(page, '<div style="color: rgb(230, 230, 230); background-color: rgb(41, 41, 41);">Hallo '
+                     '<span style="color: rgb(220, 0, 0);">rot</span> <a href="https://example.org" style="color: rgb(108, 184, 246);">Link</a></div>'
+                     '<div style="background-color: rgb(0, 90, 160);"><span style="color: rgb(255, 255, 255);">Knopf</span></div>'
+                     '<img src="x" onerror="window.__pwned=1">')
+    page.wait_for_timeout(200)
+    html = page.evaluate("document.getElementById('editor').innerHTML")
+    assert "Hallo" in html and "230, 230, 230" not in html and "41, 41, 41" not in html and "108, 184, 246" not in html
+    assert "rgb(220, 0, 0)" in html  # the sender's own colour stays
+    assert "255, 255, 255" in html and "0, 90, 160" in html  # white on its own coloured box stays
+    assert page.evaluate("window.__pwned === undefined")
+
+
+def test_ordinary_html_is_pasted_by_the_browser(page):
+    paste_html(page, '<b>Fett</b>')
+    page.wait_for_timeout(100)
+    # Without dark colours the handler leaves the paste alone (a synthetic event inserts nothing by itself).
+    assert "Fett" not in page.evaluate("document.getElementById('editor').innerHTML")
