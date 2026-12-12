@@ -928,7 +928,8 @@ public sealed partial class ImapMailProvider(
     /// </summary>
     internal static bool HasRealAttachments(IMessageSummary summary)
     {
-        if (summary.Body is null)
+        // An encrypted PGP/MIME mail holds its attachments inside "encrypted.asc": known only once decrypted.
+        if (summary.Body is null || summary.Body.ContentType.IsMimeType("multipart", "encrypted"))
         {
             return false;
         }
@@ -969,6 +970,11 @@ public sealed partial class ImapMailProvider(
         if (type.IsMimeType("multipart", "signed"))
         {
             return MessageSecurity.Signed;
+        }
+
+        if (type.IsMimeType("multipart", "encrypted"))
+        {
+            return MessageSecurity.Encrypted;
         }
 
         if (type.IsMimeType("application", "pkcs7-mime") || type.IsMimeType("application", "x-pkcs7-mime"))

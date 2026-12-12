@@ -48,6 +48,37 @@ internal sealed partial class SearchIndexViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
+    private bool _loadingEncrypted;
+
+    /// <summary>Come from the search's hint: the page scrolls to the index (once it is shown).</summary>
+    public bool RevealPending { get; set; }
+
+    public event EventHandler? RevealRequested;
+
+    public void Reveal()
+    {
+        RevealPending = true;
+        RevealRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The text of encrypted mail goes into the index too (decrypted on this computer).</summary>
+    [ObservableProperty]
+    public partial bool EncryptedText { get; set; }
+
+    partial void OnEncryptedTextChanged(bool value)
+    {
+        if (!_loadingEncrypted)
+        {
+            _ = SetEncryptedTextAsync(value);
+        }
+    }
+
+    private async Task SetEncryptedTextAsync(bool enabled)
+    {
+        await _indexer.SetEncryptedTextEnabledAsync(enabled);
+        await ReloadAsync();
+    }
+
     public async Task ReloadAsync()
     {
         _shownAt = DateTime.UtcNow;
@@ -68,6 +99,9 @@ internal sealed partial class SearchIndexViewModel : ViewModelBase
         }
 
         IsBusy = _indexer.IsBusy;
+        _loadingEncrypted = true;
+        EncryptedText = await _indexer.IsEncryptedTextEnabledAsync();
+        _loadingEncrypted = false;
         var waiting = status.Where(a => a.IsEnabled).Sum(a => a.Status.Messages - a.Status.Indexed);
         StateText = _indexer.IsBusy || waiting > 0
             ? F("Der Index wird im Hintergrund aufgebaut – noch {0:N0} Nachrichten.", waiting)

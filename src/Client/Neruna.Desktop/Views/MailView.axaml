@@ -278,7 +278,7 @@
             </Border>
 
             <!-- Results: what was searched, and the way back -->
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding IsSearchMode}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" IsVisible="{Binding IsSearchMode}">
               <TextBlock Text="{Binding Search.SearchInfo}" Classes="subtle" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="command" Content="{l:T 'Suche schliessen'}" Command="{Binding CloseSearchCommand}" FontSize="12" Padding="6,2" />
               <!-- The quick search answers from this device: widen it, or ask the server too (Enter) -->
@@ -297,6 +297,10 @@
                   <TextBlock Text="{l:T 'Nicht gefunden? Auch ältere Nachrichten durchsuchen, die noch nicht auf diesem Computer sind'}" Foreground="{DynamicResource AccentTextBrush}" TextDecorations="Underline" TextWrapping="Wrap" />
                 </Button>
               </StackPanel>
+              <Button Grid.Row="2" Grid.ColumnSpan="2" Classes="command" HorizontalAlignment="Left" Command="{Binding Search.OpenSearchIndexSettingsCommand}" IsVisible="{Binding Search.MissesEncryptedText}" Padding="0,2" FontSize="12"
+                      ToolTip.Tip="{l:T 'Einstellungen → Daten → Suchindex'}">
+                <TextBlock Text="{l:T 'Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten'}" Foreground="{DynamicResource AccentTextBrush}" TextDecorations="Underline" TextWrapping="Wrap" />
+              </Button>
             </Grid>
           </StackPanel>
 

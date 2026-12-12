@@ -3170,5 +3170,9 @@
   "Nur mit Anhang": "With attachments only",
   "Empfänger": "Recipient",
   "Erweiterte Suche: Absender, Empfänger, Betreff, Text, Ordner, Anhänge": "Advanced search: sender, recipient, subject, text, folder, attachments",
-  "Doppelklick öffnet den Anhang in seinem Programm": "Double-click opens the attachment in its program"
+  "Doppelklick öffnet den Anhang in seinem Programm": "Double-click opens the attachment in its program",
+  "Auch den Text verschlüsselter Nachrichten in den Index aufnehmen": "Also add the text of encrypted messages to the index",
+  "Verschlüsselte Nachrichten werden dafür auf diesem Computer entschlüsselt; ihr Text liegt dann unverschlüsselt im Index. Nur einschalten, wenn der Computer gut geschützt ist (Anmeldung mit Passwort, verschlüsselte Festplatte). Anhänge verschlüsselter Nachrichten (ob vorhanden, Dateinamen) kommen immer in den Index.": "Encrypted messages are decrypted on this computer for this; their text is then stored unencrypted in the index. Only switch this on if the computer is well protected (sign-in with a password, encrypted disk). Attachments of encrypted messages (whether there are any, file names) always go into the index.",
+  "Einstellungen → Daten → Suchindex": "Settings → Data → Search index",
+  "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "The text of encrypted messages is not searched – switch it on in the settings under Search index"
 }

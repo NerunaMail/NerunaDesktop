@@ -485,6 +485,65 @@ public sealed partial class SecureMimeService(CertificateManager certificates, I
         return new OpenedMessage(readable, new MessageSecurityInfo(encrypted, decryptionError, signatures, isPgp));
     }
 
+    /// <summary>
+    /// For the search index: only decrypted, no signature checked (nothing fetched from the network). Null when the
+    /// message is not encrypted or cannot be decrypted here (no matching key).
+    /// </summary>
+    public async Task<MimeMessage?> DecryptForIndexAsync(MimeMessage message, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        using var context = await CreateContextAsync(cancellationToken);
+        using var pgpContext = pgp is null ? null : await CreatePgpContextAsync(cancellationToken);
+        var entity = message.Body;
+        var decrypted = false;
+        try
+        {
+            for (var depth = 0; depth < 5 && entity is not null; depth++)
+            {
+                if (entity is MultipartSigned { Count: > 0 } signed)
+                {
+                    entity = signed[0];
+                }
+                else if (entity is MultipartEncrypted pgpEncrypted && pgpContext is not null)
+                {
+                    entity = pgpEncrypted.Decrypt(pgpContext, cancellationToken);
+                    decrypted = true;
+                }
+                else if (entity is ApplicationPkcs7Mime { SecureMimeType: SecureMimeType.EnvelopedData } pkcs7)
+                {
+                    entity = await pkcs7.DecryptAsync(context, cancellationToken);
+                    decrypted = true;
+                }
+                else if (entity is ApplicationPkcs7Mime { SecureMimeType: SecureMimeType.SignedData } opaque)
+                {
+                    opaque.Verify(context, out entity, cancellationToken);
+                }
+                else if (entity is ApplicationPkcs7Mime { SecureMimeType: SecureMimeType.CompressedData } compressed)
+                {
+                    entity = compressed.Decompress(context, cancellationToken);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (!decrypted && entity is not null && pgpContext is not null && InlinePgp.Contains(entity))
+            {
+                var inline = await OpenInlinePgpAsync(entity, pgpContext, message.From.Mailboxes.FirstOrDefault()?.Address, [], cancellationToken);
+                entity = inline.Error is null ? inline.Entity : null;
+                decrypted = inline.Encrypted && entity is not null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogDebug(ex, "Not decrypted for the search index");
+            return null;
+        }
+
+        return decrypted && entity is not null ? WithBody(message, entity) : null;
+    }
+
     private bool IsSecure(MimeEntity? body) =>
         body is MultipartSigned signed && (IsSecureMimeSigned(signed) || (pgp is not null && IsPgpSigned(signed))) || body is ApplicationPkcs7Mime or MultipartEncrypted
         || (pgp is not null && InlinePgp.Contains(body));

@@ -47,6 +47,12 @@ public interface IMailStore
     /// <summary>Adds or removes a keyword (tag) on stored messages, until the next sync brings the server's.</summary>
     Task UpdateKeywordsAsync(Guid connectionId, string folderRemoteId, IReadOnlyCollection<string> remoteIds, string keyword, bool add, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// An encrypted message turned out to have attachments when it was decrypted (the server cannot see inside):
+    /// kept, also through later syncs, so the paperclip shows and "Nur mit Anhang" finds it.
+    /// </summary>
+    Task MarkHasAttachmentsAsync(Guid connectionId, string folderRemoteId, string remoteId, CancellationToken cancellationToken = default);
+
     /// <summary>Raw MIME of a downloaded message, or null if not cached yet.</summary>
     Task<Stream?> OpenMessageContentAsync(Guid connectionId, string folderRemoteId, string remoteId, CancellationToken cancellationToken = default);
 
@@ -102,6 +108,15 @@ public interface IMailSearchIndex
     Task<IReadOnlyList<MailSearchHit>> SearchIndexAsync(string match, IReadOnlyCollection<MailFolder> folders, int limit, bool attachmentsOnly = false, CancellationToken cancellationToken = default);
 
     Task<SearchIndexStatus> GetSearchStatusAsync(Guid connectionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Encrypted messages are indexed again (decrypted for their attachments): once after the update that brought
+    /// it, and when keys were imported or removed.
+    /// </summary>
+    Task RequeueEncryptedAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether there are encrypted messages in the given folders.</summary>
+    Task<bool> HasEncryptedAsync(IReadOnlyCollection<MailFolder> folders, CancellationToken cancellationToken = default);
 
     /// <summary>Removes the connection's messages from the index (indexing switched off for its account).</summary>
     Task ClearSearchIndexAsync(Guid connectionId, CancellationToken cancellationToken = default);

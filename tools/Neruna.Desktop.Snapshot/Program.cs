@@ -1843,6 +1843,13 @@ internal static class Snapshots
             await Task.Delay(300);
             await SaveAsync(window, output, file);
         }
+        // From the search's hint about encrypted mail: the data page scrolled down to the index.
+        vm.SettingsPage.Section = SettingsSection.Mail;
+        await Task.Delay(100);
+        await vm.SettingsPage.ShowSearchIndexAsync();
+        await Task.Delay(300);
+        Dispatcher.UIThread.RunJobs();
+        await SaveAsync(window, output, "settings-search-index-revealed.png");
         vm.SettingsPage.Section = SettingsSection.Calendar;
         await SaveAsync(window, output, "settings-calendar.png");
         if (window.GetVisualDescendants().OfType<CalendarCategoriesView>().FirstOrDefault(v => v.IsEffectivelyVisible) is { } categoriesView)

@@ -49,6 +49,15 @@ internal sealed partial class SettingsViewModel(AccountsViewModel accounts, Mail
 
 
 
+    /// <summary>Opens Einstellungen → Daten, where the search index is.</summary>
+    public async Task ShowSearchIndexAsync()
+    {
+        Section = SettingsSection.Data;
+        LocalData.ShowDatabaseSize();
+        await SearchIndex.ReloadAsync();
+        SearchIndex.Reveal();
+    }
+
     /// <summary>Opens Einstellungen → Workspaces.</summary>
     public void ShowWorkspaces()
     {

@@ -383,6 +383,58 @@ public class SecureMimeTests
         Assert.Contains("Hallo Bob", Neruna.Core.Mail.MessageContent.From(opened.Readable).PlainText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_search_index_decrypts_old_mail_for_its_attachments_and_for_its_text_only_if_allowed()
+    {
+        await using var annaEnv = await TestEnvironment.CreateAsync();
+        await using var bobEnv = await TestEnvironment.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        await annaEnv.Get<CertificateManager>().ImportAsync(TestPki.Pkcs12(Anna.Value, "a"), "a", cancellationToken: ct);
+        await annaEnv.Get<CertificateManager>().ImportAsync(Bob.Value.Certificate.GetEncoded(), null, cancellationToken: ct);
+        await bobEnv.Get<CertificateManager>().ImportAsync(TestPki.Pkcs12(Bob.Value, "b"), "b", cancellationToken: ct);
+
+        var message = Message("Zugang", "Das Passwort steht in der Datei.");
+        var body = new BodyBuilder { TextBody = "Das Passwort steht in der Datei." };
+        body.Attachments.Add("Zugangsdaten.pdf", "%PDF-1.4"u8.ToArray());
+        message.Body = body.ToMessageBody();
+        await annaEnv.Get<SecureMimeService>().ProtectAsync(message, sign: false, encrypt: true, ct);
+
+        // Never opened: on the server only, which sees neither text nor attachment.
+        var connection = await bobEnv.AddAccountAsync(Neruna.Core.Accounts.ServiceKind.Mail, FakeMailProviderFactory.Id);
+        var delivered = bobEnv.MailServer.Deliver("INBOX", "Zugang", DateTimeOffset.UtcNow.AddDays(-400));
+        var inboxList = bobEnv.MailServer.Folders["INBOX"];
+        inboxList[inboxList.FindIndex(m => m.RemoteId == delivered.RemoteId)] = delivered with { Security = Neruna.Core.Mail.MessageSecurity.Encrypted, Preview = null };
+        bobEnv.MailServer.Contents[delivered.RemoteId] = Reparse(message);
+        await bobEnv.Mail.SyncAllAsync(ct);
+        var inbox = (await bobEnv.Mail.GetFoldersAsync(connection.Id, ct)).Single(f => f.RemoteId == "INBOX");
+        using var indexer = new Neruna.Core.Mail.MailSearchIndexer(bobEnv.Get<Neruna.Core.IMailSearchIndex>(), bobEnv.MailStore, bobEnv.Accounts,
+            bobEnv.Get<Neruna.Core.Providers.ProviderRegistry>(), bobEnv.Get<Neruna.Core.ISettingsStore>(), bobEnv.Mail,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Neruna.Core.Mail.MailSearchIndexer>.Instance, bobEnv.Get<SecureMimeService>());
+        await indexer.RunOnceAsync(ct);
+
+        async Task<string[]> Find(Neruna.Core.Mail.MailSearchQuery query) =>
+            [.. (await indexer.SearchAsync([inbox], query, cancellationToken: ct)).Hits.Select(h => h.Message.RemoteId)];
+
+        Assert.True(Assert.Single(await bobEnv.Mail.GetMessagesAsync(inbox, cancellationToken: ct)).HasAttachments);
+        Assert.Equal([delivered.RemoteId], await Find(new Neruna.Core.Mail.MailSearchQuery(AttachmentsOnly: true)));
+        Assert.Equal([delivered.RemoteId], await Find(new Neruna.Core.Mail.MailSearchQuery(Anywhere: "zugangsdaten")));
+        Assert.Empty(await Find(new Neruna.Core.Mail.MailSearchQuery(Text: "Passwort")));
+        Assert.True(await indexer.MissesEncryptedTextAsync([inbox], new Neruna.Core.Mail.MailSearchQuery(Text: "Passwort"), ct));
+        Assert.False(await indexer.MissesEncryptedTextAsync([inbox], new Neruna.Core.Mail.MailSearchQuery(AttachmentsOnly: true), ct));
+
+        // Switched on (a well protected computer): the text too.
+        await indexer.SetEncryptedTextEnabledAsync(true, ct);
+        await indexer.RunOnceAsync(ct);
+        Assert.Equal([delivered.RemoteId], await Find(new Neruna.Core.Mail.MailSearchQuery(Text: "Passwort")));
+        Assert.False(await indexer.MissesEncryptedTextAsync([inbox], new Neruna.Core.Mail.MailSearchQuery(Text: "Passwort"), ct));
+
+        // Off again: the text leaves the index, the attachment stays.
+        await indexer.SetEncryptedTextEnabledAsync(false, ct);
+        await indexer.RunOnceAsync(ct);
+        Assert.Empty(await Find(new Neruna.Core.Mail.MailSearchQuery(Text: "Passwort")));
+        Assert.Equal([delivered.RemoteId], await Find(new Neruna.Core.Mail.MailSearchQuery(Anywhere: "zugangsdaten")));
+    }
+
     private static MimeMessage Message(string subject, string text)
     {
         var message = new MimeMessage { Subject = subject, Body = new TextPart("plain") { Text = text } };

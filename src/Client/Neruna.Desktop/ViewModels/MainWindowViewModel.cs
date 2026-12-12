@@ -294,6 +294,11 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
             Navigate(Section.Settings);
             await SettingsPage.ShowMailTagsAsync();
         };
+        MailPage.SearchIndexSettingsRequested += async (_, _) =>
+        {
+            Navigate(Section.Settings);
+            await SettingsPage.ShowSearchIndexAsync();
+        };
         MailPage.ServerRulesRequested += async (_, account) =>
         {
             Navigate(Section.Settings);

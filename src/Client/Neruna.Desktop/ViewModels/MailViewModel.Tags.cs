@@ -10,6 +10,11 @@ internal sealed partial class MailViewModel
     /// <summary>"Verwalten" in the tag menu: Einstellungen → Schlagwörter.</summary>
     public event EventHandler? ManageTagsRequested;
 
+    /// <summary>The search's hint about encrypted mail: the shell opens Einstellungen → Suchindex.</summary>
+    public event EventHandler? SearchIndexSettingsRequested;
+
+    void IMailSearchHost.OpenSearchIndexSettings() => SearchIndexSettingsRequested?.Invoke(this, EventArgs.Empty);
+
     /// <summary>At start: the tags to show; the list follows changes (settings, Neruna Cloud).</summary>
     public async Task LoadTagsAsync()
     {

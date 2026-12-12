@@ -27,6 +27,9 @@ internal interface IMailSearchHost
 
     /// <summary>Whether the search shows results right now.</summary>
     bool IsSearchMode { get; }
+
+    /// <summary>Opens Einstellungen → Suchindex (the hint about encrypted mail).</summary>
+    void OpenSearchIndexSettings();
 }
 
 /// <summary>
@@ -139,6 +142,14 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
     [ObservableProperty]
     public partial string? SearchInfo { get; set; }
 
+    /// <summary>A text was searched, but the text of encrypted mail in these folders is not in the index.</summary>
+    [ObservableProperty]
+    public partial bool MissesEncryptedText { get; set; }
+
+    /// <summary>The hint's link: Einstellungen → Suchindex.</summary>
+    [RelayCommand]
+    private void OpenSearchIndexSettings() => host.OpenSearchIndexSettings();
+
     /// <summary>
     /// The term the server already searched for: it stays in the search box, but does not filter the results again
     /// (hits found in the message text would vanish). A changed term filters the results as usual.
@@ -209,6 +220,7 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
     {
         IsAdvancedSearchOpen = false;
         SearchInfo = null;
+        MissesEncryptedText = false;
         _everywhere = false;
         CanAskServer = false;
         CanSearchEverywhere = false;
@@ -267,6 +279,7 @@ internal sealed partial class MailSearchViewModel(MailController mail, MailSearc
 
             // On this device first: at once.
             var local = await Task.Run(() => index.SearchAsync(searched, query, cancellationToken: cancel), cancel);
+            MissesEncryptedText = await Task.Run(() => index.MissesEncryptedTextAsync(searched, query, cancel), cancel);
             CanAskServer = !server && folders.Any(f => !f.Account.IsReadOnly); // an Outlook file has no server
             Show(local.Hits, local.IsTruncated, 0, server);
             if (!server)

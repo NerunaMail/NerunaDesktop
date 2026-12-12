@@ -97,6 +97,8 @@ internal sealed partial class MailViewModel(
     /// <summary>At start: whether AI is connected; the toolbar follows later changes.</summary>
     public async Task LoadAiAsync()
     {
+        // Also at start, once: attachments the index found in encrypted mail show in the list at once.
+        searchIndex.AttachmentsFound += (_, found) => Avalonia.Threading.Dispatcher.UIThread.Post(() => ShowFoundAttachments(found.Folder, found.RemoteId));
         ai.Changed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             OnPropertyChanged(nameof(AiAvailable));
@@ -2198,8 +2200,48 @@ internal sealed partial class MailViewModel(
                 {
                     Forget(key);
                 }
+                else if (t.Result.Security.WasEncrypted && !summary.HasAttachments)
+                {
+                    LearnAttachments(mailFolder, remoteId, t.Result.Readable);
+                }
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             return (opening, false);
+        }
+    }
+
+    /// <summary>
+    /// The server sees no attachments inside an encrypted mail: once decrypted (opened, or ahead of the click while
+    /// in view), the paperclip is set and remembered, so "Nur mit Anhang" finds the mail too.
+    /// </summary>
+    private void LearnAttachments(MailFolder folder, string remoteId, MimeKit.MimeMessage readable)
+    {
+        try
+        {
+            if (MessageContent.From(readable).Attachments.Count == 0)
+            {
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Reading the attachments of {RemoteId} failed", remoteId);
+            return;
+        }
+
+        _ = mail.RememberAttachmentsAsync(folder, remoteId).ContinueWith(t => logger.LogWarning(t.Exception, "Remembering the attachments of {RemoteId} failed", remoteId),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => ShowFoundAttachments(folder, remoteId));
+    }
+
+    private void ShowFoundAttachments(MailFolder folder, string remoteId)
+    {
+        foreach (var item in _allMessages.Concat(Entries.OfType<MessageItemViewModel>()))
+        {
+            if (item.Summary.RemoteId == remoteId && item.Folder?.Folder is { } itemFolder
+                && itemFolder.ConnectionId == folder.ConnectionId && itemFolder.RemoteId == folder.RemoteId)
+            {
+                item.FoundAttachments = true;
+            }
         }
     }
 
@@ -2704,7 +2746,20 @@ internal sealed partial class MessageItemViewModel(MessageSummary summary, MailF
         ? preview
         : IsEncrypted ? T("Verschlüsselte Nachricht – Inhalt wird beim Öffnen entschlüsselt") : string.Empty;
 
-    public bool HasAttachments => Summary.HasAttachments;
+    public bool HasAttachments => Summary.HasAttachments || FoundAttachments;
+
+    /// <summary>Decrypting showed attachments the server could not see (the list and the search are told the same).</summary>
+    public bool FoundAttachments
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(HasAttachments));
+            }
+        }
+    }
 
     public bool IsSigned => Summary.Security.HasFlag(MessageSecurity.Signed);
 

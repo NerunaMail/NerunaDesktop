@@ -247,6 +247,17 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task MarkHasAttachmentsAsync(Guid connectionId, string folderRemoteId, string remoteId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        var folderId = await db.MailFolders.Where(f => f.ConnectionId == connectionId && f.RemoteId == folderRemoteId).Select(f => (long?)f.Id).SingleOrDefaultAsync(cancellationToken);
+        if (folderId is not null)
+        {
+            await db.Messages.Where(m => m.FolderId == folderId && m.RemoteId == remoteId && !m.HasAttachments)
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.HasAttachments, true), cancellationToken);
+        }
+    }
+
     private static string? JoinKeywords(IReadOnlyList<string>? keywords) =>
         keywords is null || keywords.Count == 0 ? null : string.Join('\n', keywords);
 
@@ -404,6 +415,24 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         return new SearchIndexStatus(levels.Sum(l => l.Count), levels.Where(l => l.Level > 0).Sum(l => l.Count), levels.Where(l => l.Level == 3).Sum(l => l.Count));
     }
 
+    public async Task RequeueEncryptedAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.Messages.Where(m => (m.Security & MessageSecurity.Encrypted) != 0 && m.SearchLevel >= 3)
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.SearchLevel, 0), cancellationToken);
+    }
+
+    public async Task<bool> HasEncryptedAsync(IReadOnlyCollection<MailFolder> folders, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        var connectionIds = folders.Select(f => f.ConnectionId).Distinct().ToList();
+        var wanted = folders.Select(f => (f.ConnectionId, f.RemoteId)).ToHashSet();
+        var folderIds = (await db.MailFolders.AsNoTracking().Where(f => connectionIds.Contains(f.ConnectionId)).Select(f => new { f.Id, f.ConnectionId, f.RemoteId }).ToListAsync(cancellationToken))
+            .Where(f => wanted.Contains((f.ConnectionId, f.RemoteId))).Select(f => f.Id).ToList();
+        return await db.Messages.AnyAsync(m => folderIds.Contains(m.FolderId) && (m.Security & MessageSecurity.Encrypted) != 0, cancellationToken);
+    }
+
     public async Task ClearSearchIndexAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
         await using var db = await contexts.CreateDbContextAsync(cancellationToken);
@@ -463,7 +492,8 @@ public sealed class SqliteMailStore(IDbContextFactory<NerunaDbContext> contexts,
         entity.DateUnixMs = summary.Date.ToUnixTimeMilliseconds();
         entity.Flags = summary.Flags;
         entity.Size = summary.Size;
-        entity.HasAttachments = summary.HasAttachments;
+        // The server cannot see inside an encrypted message: what decrypting found (MarkHasAttachmentsAsync) is kept.
+        entity.HasAttachments = summary.HasAttachments || (entity.HasAttachments && summary.Security.HasFlag(MessageSecurity.Encrypted));
         entity.Preview = summary.Preview;
         entity.Security = summary.Security;
         entity.Keywords = JoinKeywords(summary.Keywords);

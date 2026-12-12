@@ -864,6 +864,11 @@ public sealed class MailController(
                     {
                         var (found, more) = await provider.SearchAsync(folder, query, limitPerFolder, cancellationToken);
                         // Not every server can ask for attachments: what it found is filtered here.
+                        if (query.AttachmentsOnly)
+                        {
+                            found = await WithKnownAttachmentsAsync(folder, found, cancellationToken);
+                        }
+
                         hits.AddRange(found.Where(m => !query.AttachmentsOnly || m.HasAttachments).Select(m => new MailSearchHit(folder, m)));
                         truncated |= more;
                     }
@@ -884,6 +889,29 @@ public sealed class MailController(
         }
 
         return new MailSearchResult(hits.OrderByDescending(h => h.Message.Date).ToList(), failed, truncated);
+    }
+
+    /// <summary>
+    /// The server sees no attachments inside encrypted messages: for those, what decrypting found on this device
+    /// (<see cref="RememberAttachmentsAsync"/>) counts.
+    /// </summary>
+    private async Task<IReadOnlyList<MessageSummary>> WithKnownAttachmentsAsync(MailFolder folder, IReadOnlyList<MessageSummary> found, CancellationToken cancellationToken)
+    {
+        if (!found.Any(m => !m.HasAttachments && m.Security.HasFlag(MessageSecurity.Encrypted)))
+        {
+            return found;
+        }
+
+        var known = (await store.GetMessagesAsync(folder.ConnectionId, folder.RemoteId, 0, int.MaxValue, cancellationToken))
+            .Where(m => m.HasAttachments).Select(m => m.RemoteId).ToHashSet(StringComparer.Ordinal);
+        return [.. found.Select(m => !m.HasAttachments && known.Contains(m.RemoteId) ? m with { HasAttachments = true } : m)];
+    }
+
+    /// <summary>An encrypted message showed attachments when it was decrypted: remembered for the list and the search.</summary>
+    public Task RememberAttachmentsAsync(MailFolder folder, string remoteId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return store.MarkHasAttachmentsAsync(folder.ConnectionId, folder.RemoteId, remoteId, cancellationToken);
     }
 
     /// <summary>Syncs a single folder, e.g. right after opening it.</summary>

@@ -3,11 +3,16 @@ using Microsoft.Extensions.Logging;
 using MimeKit;
 using Neruna.Core.Accounts;
 using Neruna.Core.Providers;
+using Neruna.Core.Security;
 
 namespace Neruna.Core.Mail;
 
+/// <summary>Attachments found in an encrypted mail while indexing.</summary>
+public sealed record EncryptedAttachmentsFound(MailFolder Folder, string RemoteId);
+
 /// <summary>An account in the search index: whether it is indexed and how far.</summary>
 /// <param name="ServerText">Whether the text of mail only on the server is fetched for the index; null: the account's server cannot.</param>
+
 public sealed record SearchIndexAccount(Account Account, bool IsEnabled, SearchIndexStatus Status, bool? ServerText);
 
 /// <summary>
@@ -24,21 +29,43 @@ public sealed class MailSearchIndexer : IDisposable
     private const int ServerBatch = 50;
     private const int MaxTextLength = 200_000;
 
+    /// <summary>Encrypted mail larger than this is not downloaded for the index (its attachments stay unknown until opened).</summary>
+    private const long MaxEncryptedSize = 30L * 1024 * 1024;
+
+    // Raised when the index learned the attachments of encrypted mail once (set after the update that brought it).
+    private const string EncryptedKey = "search.encrypted.v1";
+
+    // "on": the text of encrypted mail goes into the index too (Einstellungen → Suchindex; off unless set).
+    private const string EncryptedTextKey = "search.encryptedText";
+
     private readonly IMailSearchIndex _index;
     private readonly IMailStore _store;
     private readonly IAccountStore _accounts;
     private readonly ProviderRegistry _providers;
     private readonly ISettingsStore _settings;
     private readonly ILogger<MailSearchIndexer> _logger;
+    private readonly SecureMimeService? _secureMime;
+    private int _requeueEncrypted;
     private readonly SemaphoreSlim _signal = new(0);
     private readonly SemaphoreSlim _running = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private int _started;
 
     public MailSearchIndexer(IMailSearchIndex index, IMailStore store, IAccountStore accounts, ProviderRegistry providers, ISettingsStore settings,
-        MailController mail, ILogger<MailSearchIndexer> logger)
+        MailController mail, ILogger<MailSearchIndexer> logger, SecureMimeService? secureMime = null)
     {
         ArgumentNullException.ThrowIfNull(mail);
+        _secureMime = secureMime;
+        if (secureMime is not null)
+        {
+            // A key imported later: the encrypted mail it opens gets its attachments into the index.
+            secureMime.CertificatesChanged += (_, _) =>
+            {
+                Interlocked.Exchange(ref _requeueEncrypted, 1);
+                Poke();
+            };
+        }
+
         _index = index;
         _store = store;
         _accounts = accounts;
@@ -115,6 +142,8 @@ public sealed class MailSearchIndexer : IDisposable
                 return;
             }
 
+            await RequeueEncryptedAsync(cancellationToken);
+            var withText = await IsEncryptedTextEnabledAsync(cancellationToken);
             var local = connections.Where(c => c.Value).Select(c => c.Key).ToHashSet();
             var ids = connections.Keys.ToList();
 
@@ -137,6 +166,12 @@ public sealed class MailSearchIndexer : IDisposable
                 foreach (var item in work)
                 {
                     var message = await ReadAsync(item, all, cancellationToken);
+                    if (message is not null && IsEncrypted(item.Summary))
+                    {
+                        entries.Add((item.Id, await EncryptedDocumentAsync(item, message, withText, cancellationToken), 3));
+                        continue;
+                    }
+
                     entries.Add(message is null
                         ? (item.Id, Document(item.Summary, null, null), 1)
                         : (item.Id, Document(item.Summary, TextOf(message), AttachmentNames(message)), 3));
@@ -147,7 +182,7 @@ public sealed class MailSearchIndexer : IDisposable
                 await RestAsync(batch, 20, cancellationToken);
             }
 
-            await IndexServerTextAsync(all, cancellationToken);
+            await IndexServerTextAsync(all, withText, cancellationToken);
         }
         finally
         {
@@ -169,7 +204,7 @@ public sealed class MailSearchIndexer : IDisposable
 
     // The text of mail only on the server (IMAP): text parts only, a batch per folder, with pauses – the server
     // and the line are shared with the work of the user. Offline or refused: stops, the next run goes on.
-    private async Task IndexServerTextAsync(Dictionary<Guid, ServiceConnection> all, CancellationToken cancellationToken)
+    private async Task IndexServerTextAsync(Dictionary<Guid, ServiceConnection> all, bool withText, CancellationToken cancellationToken)
     {
         var servers = new List<Guid>();
         foreach (var account in await _accounts.GetAccountsAsync(cancellationToken))
@@ -189,12 +224,27 @@ public sealed class MailSearchIndexer : IDisposable
                 var entries = new List<(long, SearchDocument, int)>();
                 try
                 {
-                    foreach (var folder in work.GroupBy(w => w.Folder.RemoteId))
+                    foreach (var folder in work.Where(w => !IsEncrypted(w.Summary)).GroupBy(w => w.Folder.RemoteId))
                     {
                         var texts = await provider.GetSearchTextsAsync(folder.First().Folder, [.. folder.Select(w => w.Summary.RemoteId)], cancellationToken);
                         entries.AddRange(folder.Select(w => texts.TryGetValue(w.Summary.RemoteId, out var text)
                             ? (w.Id, Document(w.Summary, text.Body, text.Attachments), 3)
                             : (w.Id, Document(w.Summary, null, null), 4)));
+                    }
+
+                    // Encrypted: the server sees no text and no attachments – the mail is fetched and decrypted here,
+                    // only its attachments (whether, and their names) go into the index; nothing of it is kept.
+                    foreach (var item in work.Where(w => IsEncrypted(w.Summary)))
+                    {
+                        if (_secureMime is null || item.Summary.Size > MaxEncryptedSize)
+                        {
+                            entries.Add((item.Id, Document(item.Summary, null, null), 4));
+                            continue;
+                        }
+
+                        var message = await provider.GetMessageAsync(item.Folder, item.Summary.RemoteId, cancellationToken);
+                        entries.Add((item.Id, await EncryptedDocumentAsync(item, message, withText, cancellationToken), 3));
+                        await Task.Delay(100, cancellationToken);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
@@ -210,6 +260,93 @@ public sealed class MailSearchIndexer : IDisposable
             }
         }
     }
+
+    private static bool IsEncrypted(MessageSummary summary) => summary.Security.HasFlag(MessageSecurity.Encrypted);
+
+    /// <summary>
+    /// An encrypted mail in the index: decrypted on this device for its attachments – the paperclip and "Nur mit
+    /// Anhang" then find it, and the names of its attachments are searchable. Its text only if that is switched on
+    /// (<see cref="IsEncryptedTextEnabledAsync"/>): in the index it lies on the disk unencrypted.
+    /// </summary>
+    private async Task<SearchDocument> EncryptedDocumentAsync(SearchWork item, MimeMessage message, bool withText, CancellationToken cancellationToken)
+    {
+        if (_secureMime is null || await _secureMime.DecryptForIndexAsync(message, cancellationToken) is not { } readable)
+        {
+            return Document(item.Summary, null, null);
+        }
+
+        string? names = null;
+        try
+        {
+            var attachments = MessageContent.From(readable).Attachments;
+            if (attachments.Count > 0)
+            {
+                names = string.Join(" ", attachments.Select(MessageContent.FileNameOf).Where(n => !string.IsNullOrWhiteSpace(n)));
+                if (!item.Summary.HasAttachments)
+                {
+                    await _store.MarkHasAttachmentsAsync(item.Folder.ConnectionId, item.Folder.RemoteId, item.Summary.RemoteId, cancellationToken);
+                    AttachmentsFound?.Invoke(this, new EncryptedAttachmentsFound(item.Folder, item.Summary.RemoteId));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "Attachments of {RemoteId} not read", item.Summary.RemoteId);
+        }
+
+        return Document(item.Summary, withText ? TextOf(readable) : null, string.IsNullOrEmpty(names) ? null : names);
+    }
+
+    /// <summary>Whether the text of encrypted mail goes into the index too (off unless switched on).</summary>
+    public async Task<bool> IsEncryptedTextEnabledAsync(CancellationToken cancellationToken = default) =>
+        _secureMime is not null && await _settings.GetAsync(EncryptedTextKey, cancellationToken) == "on";
+
+    /// <summary>Switched on: encrypted mail is indexed again with its text; off: again without (the text leaves the index).</summary>
+    public async Task SetEncryptedTextEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        await _settings.SetAsync(EncryptedTextKey, enabled ? "on" : null, cancellationToken);
+        await _index.RequeueEncryptedAsync(cancellationToken);
+        Poke();
+        Progress?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// For a hint below the search: a text was searched, the text of encrypted mail is not in the index, and the
+    /// folders searched hold encrypted mail.
+    /// </summary>
+    public async Task<bool> MissesEncryptedTextAsync(IReadOnlyList<MailFolder> folders, MailSearchQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (_secureMime is null || (string.IsNullOrWhiteSpace(query.Text) && string.IsNullOrWhiteSpace(query.Anywhere))
+            || await IsEncryptedTextEnabledAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        return await _index.HasEncryptedAsync(folders, cancellationToken);
+    }
+
+    /// <summary>Once after the update, and when keys changed: encrypted mail is indexed again.</summary>
+    private async Task RequeueEncryptedAsync(CancellationToken cancellationToken)
+    {
+        if (_secureMime is null)
+        {
+            return;
+        }
+
+        var first = await _settings.GetAsync(EncryptedKey, cancellationToken) is null;
+        if (first || Interlocked.Exchange(ref _requeueEncrypted, 0) == 1)
+        {
+            await _index.RequeueEncryptedAsync(cancellationToken);
+            if (first)
+            {
+                await _settings.SetAsync(EncryptedKey, "1", cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>Decrypting for the index found attachments of an encrypted mail (the list shows the paperclip).</summary>
+    public event EventHandler<EncryptedAttachmentsFound>? AttachmentsFound;
 
     private bool SupportsServerText(ServiceConnection connection)
     {
