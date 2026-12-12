@@ -56,6 +56,8 @@ internal sealed partial class MainWindowViewModel
         }
 
         CalendarWindowRequested?.Invoke(this, EventArgs.Empty);
+        // Not shown in the main window since the last sync (or not at all since the start): loaded now.
+        await RefreshIfStaleAsync(CalendarPage);
         if (remember)
         {
             await _settings.SetBoolAsync(CalendarDetachedKey, true);

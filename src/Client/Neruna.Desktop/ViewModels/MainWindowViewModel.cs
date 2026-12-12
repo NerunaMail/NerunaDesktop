@@ -1535,6 +1535,12 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
     {
         _stalePages.UnionWith([MailPage, CalendarPage, ContactsPage, TasksPage, SettingsPage]);
         await RefreshIfStaleAsync(CurrentPage);
+
+        // The calendar in its own window is on screen too, though never the main window's page.
+        if (IsCalendarDetached)
+        {
+            await RefreshIfStaleAsync(CalendarPage);
+        }
     }
 
     private async Task RefreshIfStaleAsync(ViewModelBase page)
