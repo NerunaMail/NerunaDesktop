@@ -1681,7 +1681,7 @@
  "Sie haben abgesagt.": "You have declined.",
  "Sie haben mit Vorbehalt zugesagt.": "You have tentatively accepted.",
  "Sie haben zugesagt.": "You have accepted.",
- "Sie selbst": "You",
+ "Sie haben zur gleichen Zeit: {0} ({1})": "You already have at that time: {0} ({1})",
  "Sie sind der Organisator dieses Termins.": "You are the organiser of this event.",
  "Signatur": "Signature",
  "Signatur (HTML, Text, E-Mail)": "Signature (HTML, text, email)",
@@ -3175,5 +3175,8 @@
   "Verschlüsselte Nachrichten werden dafür auf diesem Computer entschlüsselt; ihr Text liegt dann unverschlüsselt im Index. Nur einschalten, wenn der Computer gut geschützt ist (Anmeldung mit Passwort, verschlüsselte Festplatte). Anhänge verschlüsselter Nachrichten (ob vorhanden, Dateinamen) kommen immer in den Index.": "Encrypted messages are decrypted on this computer for this; their text is then stored unencrypted in the index. Only switch this on if the computer is well protected (sign-in with a password, encrypted disk). Attachments of encrypted messages (whether there are any, file names) always go into the index.",
   "Einstellungen → Daten → Suchindex": "Settings → Data → Search index",
   "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "The text of encrypted messages is not searched – switch it on in the settings under Search index",
-  "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "The event “{0}” is still open and not saved. Quit anyway?"
+  "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "The event “{0}” is still open and not saved. Quit anyway?",
+  "Teilnehmer einladen": "Invite attendees",
+  "Online-Besprechung erstellen": "Create online meeting",
+  "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Repeat, show as, sensitivity, link and attachments"
 }

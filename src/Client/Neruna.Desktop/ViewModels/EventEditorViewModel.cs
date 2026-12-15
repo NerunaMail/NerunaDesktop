@@ -151,6 +151,7 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
             .ToList();
         IsOrganizer = Organizer is null || string.Equals(Organizer, me, StringComparison.OrdinalIgnoreCase);
         Meeting = draft.Meeting;
+        ShowAttendees = _attendees.Count > 0 || !IsOrganizer;
     }
 
     /// <summary>Online meetings (Einstellungen → Besprechungen); null in tests without them.</summary>
@@ -287,6 +288,13 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
         }
     }
 
+    [RelayCommand]
+    private Task CreateMeetingAsync(MeetingChoice choice)
+    {
+        SelectedMeetingChoice = choice;
+        return AddMeetingAsync();
+    }
+
     /// <summary>Takes the meeting out of the event (its join text and, if Neruna set it, the place).</summary>
     [RelayCommand]
     private void RemoveMeeting()
@@ -372,6 +380,34 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
     /// <summary>Invited people, as typed: "Lea Keller &lt;lea@example.com&gt;, marco@example.com".</summary>
     [ObservableProperty]
     public partial string AttendeesText { get; set; }
+
+    /// <summary>The attendees are shown: invited already, or "Teilnehmer einladen" was clicked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInvite))]
+    public partial bool ShowAttendees { get; set; }
+
+    public bool CanInvite => CanEditAttendees && !ShowAttendees;
+
+    /// <summary>"Erweitert": repetition, show as, privacy, cancelled, link and attachments.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AdvancedSummary), nameof(HasAdvancedSummary))]
+    public partial bool ShowAdvanced { get; set; }
+
+    /// <summary>What is set under "Erweitert" while that is closed: "Wiederholung: Wöchentlich · Privat".</summary>
+    public string AdvancedSummary => ShowAdvanced ? string.Empty : string.Join(" · ", new[]
+    {
+        Repeat.Kind == RecurrenceKind.None ? null : T("Wiederholung") + ": " + Repeat.Selected.Label,
+        ShowAs is { Value: not Neruna.Core.Calendar.ShowAs.Busy } shown ? T("Anzeigen als") + ": " + shown.Label : null,
+        Privacy is { Value: not EventPrivacy.Public } privacy ? privacy.ToString() : null,
+        IsCancelled ? T("Abgesagt") : null,
+        string.IsNullOrWhiteSpace(Url) ? null : Url.Trim(),
+        string.IsNullOrWhiteSpace(LinksText) ? null : T("Anhänge"),
+    }.Where(p => p is not null));
+
+    public bool HasAdvancedSummary => AdvancedSummary.Length > 0;
+
+    /// <summary>With a single calendar there is nothing to choose.</summary>
+    public bool HasCalendarChoice => Calendars.Count > 1;
 
     public IReadOnlyList<AttendeeStatus> AttendeeStatuses { get; }
 
@@ -554,10 +590,14 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
                 return;
             }
 
-            ConflictText = conflicts.Count == 0 ? null : string.Join("\n", conflicts.Take(6).Select(c => F("{0} hat zur gleichen Zeit: {1} ({2})",
-                string.Equals(c.Person, me, StringComparison.OrdinalIgnoreCase) ? T("Sie selbst") : c.Name ?? c.Person,
-                c.Subject ?? T("beschäftigt"),
-                c.IsAllDay ? T("ganztägig") : $"{c.Start.LocalDateTime:HH:mm}–{c.End.LocalDateTime:HH:mm}")))
+            ConflictText = conflicts.Count == 0 ? null : string.Join("\n", conflicts.Take(6).Select(c =>
+                {
+                    var what = c.Subject ?? T("beschäftigt");
+                    var when = c.IsAllDay ? T("ganztägig") : $"{c.Start.LocalDateTime:HH:mm}–{c.End.LocalDateTime:HH:mm}";
+                    return string.Equals(c.Person, me, StringComparison.OrdinalIgnoreCase)
+                        ? F("Sie haben zur gleichen Zeit: {0} ({1})", what, when)
+                        : F("{0} hat zur gleichen Zeit: {1} ({2})", c.Name ?? c.Person, what, when);
+                }))
                 + (conflicts.Count > 6 ? "\n…" : string.Empty);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -596,6 +636,7 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
         {
             if (!Uri.TryCreate(line.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + line : line, UriKind.Absolute, out var link))
             {
+                ShowAdvanced = true;
                 Error = F("«{0}» ist keine gültige Web-Adresse.", line);
                 return;
             }
@@ -605,6 +646,7 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
 
         if (url.Length > 0 && !Uri.TryCreate(url.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + url : url, UriKind.Absolute, out _))
         {
+            ShowAdvanced = true;
             Error = F("«{0}» ist keine gültige Web-Adresse.", url);
             return;
         }
@@ -617,6 +659,7 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
         var repeat = Repeat.Build();
         if (repeat.Error is not null)
         {
+            ShowAdvanced = true;
             Error = repeat.Error;
             return;
         }

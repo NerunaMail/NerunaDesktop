@@ -75,13 +75,13 @@ internal sealed class WindowService(UiLayout layout) : IWindowService
         {
             Title = Neruna.Core.Localization.Texts.T("Termin"),
             Icon = owner?.Icon,
-            Width = 640,
-            Height = 760,
+            Width = 620,
             MinWidth = 480,
-            MinHeight = 420,
+            MinHeight = 240,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = new EventEditorView { DataContext = editor, Margin = new Avalonia.Thickness(24, 18) } },
+            Content = new EventEditorView { DataContext = editor },
         };
+        DialogWindow.FitHeight(window);
         window.Bind(Window.BackgroundProperty, window.GetResourceObservable("PaneBackgroundBrush"));
         editor.Finished += (_, saved) =>
         {

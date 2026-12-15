@@ -13,17 +13,22 @@ namespace Neruna.Desktop.Views;
 /// </summary>
 internal sealed class DialogWindow : Window
 {
+    private const double TitleBar = 40;
+
     private static readonly Dictionary<ViewModelBase, DialogWindow> Open = [];
 
     private DialogWindow(ViewModelBase dialog)
     {
         DataContext = dialog;
         Title = (dialog as IWindowDialog)?.WindowTitle;
-        Content = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Content = new ContentControl { Content = dialog, Margin = new Thickness(24, 18) },
-        };
+        // The event scrolls itself, with its buttons always in sight.
+        Content = dialog is EventEditorViewModel
+            ? new ContentControl { Content = dialog }
+            : new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Content = new ContentControl { Content = dialog, Margin = new Thickness(24, 18) },
+            };
         this.Bind(BackgroundProperty, this.GetResourceObservable("PaneBackgroundBrush"));
         DialogKeys.Attach(this);
     }
@@ -53,8 +58,7 @@ internal sealed class DialogWindow : Window
         if (name is null)
         {
             // Short ones are as high as their content.
-            window.Height = double.NaN;
-            window.SizeToContent = SizeToContent.Height;
+            FitHeight(window);
         }
         else
         {
@@ -84,6 +88,34 @@ internal sealed class DialogWindow : Window
         window.Show();
     }
 
+    /// <summary>
+    /// As high as its content, also when that grows ("Erweitert") – but never past the screen: then it moves up, and
+    /// what does not fit scrolls. Once the user resizes the window, its height stays theirs.
+    /// </summary>
+    internal static void FitHeight(Window window)
+    {
+        window.Height = double.NaN;
+        window.SizeToContent = SizeToContent.Height;
+        window.Opened += (_, _) => Fit();
+        window.SizeChanged += (_, _) => Fit();
+
+        void Fit()
+        {
+            if (window.SizeToContent != SizeToContent.Height || window.WindowState != WindowState.Normal || window.Screens.ScreenFromWindow(window) is not { } screen)
+            {
+                return;
+            }
+
+            var (area, scale) = (screen.WorkingArea, screen.Scaling);
+            window.MaxHeight = Math.Max(window.MinHeight, area.Height / scale - TitleBar);
+            var bottom = window.Position.Y + (int)((window.ClientSize.Height + TitleBar) * scale);
+            if (bottom > area.Bottom)
+            {
+                window.Position = new PixelPoint(window.Position.X, Math.Max(area.Y, window.Position.Y - (bottom - area.Bottom)));
+            }
+        }
+    }
+
     private void BringForward()
     {
         if (WindowState == WindowState.Minimized)
@@ -103,9 +135,8 @@ internal sealed class DialogWindow : Window
             return;
         }
 
-        const double titleBar = 40;
         var (area, scale) = (screen.WorkingArea, screen.Scaling);
-        var (maxWidth, maxHeight) = (area.Width / scale, area.Height / scale - titleBar);
+        var (maxWidth, maxHeight) = (area.Width / scale, area.Height / scale - TitleBar);
         Width = Math.Min(Width, maxWidth);
         if (double.IsNaN(Height))
         {
@@ -117,7 +148,7 @@ internal sealed class DialogWindow : Window
         }
 
         var width = (int)(Width * scale);
-        var height = (int)((Math.Min(double.IsNaN(Height) ? expectedHeight : Height, maxHeight) + titleBar) * scale);
+        var height = (int)((Math.Min(double.IsNaN(Height) ? expectedHeight : Height, maxHeight) + TitleBar) * scale);
         var center = from.Position + new PixelPoint((int)(from.ClientSize.Width * scale / 2), (int)(from.ClientSize.Height * scale / 2));
         var offset = (int)(Open.Count(o => o.Key is not EventDetailsViewModel) % 8 * 28 * scale);
         WindowStartupLocation = WindowStartupLocation.Manual;
@@ -129,7 +160,7 @@ internal sealed class DialogWindow : Window
     // Name: its size is remembered; null: as high as the content.
     private static (string? Name, double Width, double Height) LayoutOf(ViewModelBase dialog) => dialog switch
     {
-        EventEditorViewModel => ("window.dialog.event", 660, 860),
+        EventEditorViewModel => (null, 620, 560),
         CalendarSelectionViewModel => ("window.dialog.calendars", 1060, 720),
         CalendarPrintViewModel => ("window.dialog.print", 1100, 760),
         PollsViewModel => ("window.dialog.polls", 1020, 760),

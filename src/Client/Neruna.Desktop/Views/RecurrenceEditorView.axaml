@@ -6,7 +6,7 @@
              x:DataType="vm:RecurrenceEditorViewModel">
   <!-- "Wiederholung" of events and tasks: kind, every n, weekdays, day of the month, end -->
   <StackPanel Spacing="6">
-    <TextBlock Classes="label" Text="{l:T 'Wiederholung'}" />
+    <TextBlock Classes="label" Text="{l:T 'Wiederholung'}" Margin="0,10,0,-2" />
     <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch">
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:RecurrenceOption">

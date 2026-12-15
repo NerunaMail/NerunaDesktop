@@ -1681,7 +1681,7 @@
  "Sie haben abgesagt.": "Hai rifiutato.",
  "Sie haben mit Vorbehalt zugesagt.": "Hai accettato con riserva.",
  "Sie haben zugesagt.": "Hai accettato.",
- "Sie selbst": "Tu stesso",
+ "Sie haben zur gleichen Zeit: {0} ({1})": "Hai già in quel momento: {0} ({1})",
  "Sie sind der Organisator dieses Termins.": "Sei l'organizzatore di questo appuntamento.",
  "Signatur": "Firma",
  "Signatur (HTML, Text, E-Mail)": "Firma (HTML, testo, e-mail)",
@@ -3175,5 +3175,8 @@
   "Verschlüsselte Nachrichten werden dafür auf diesem Computer entschlüsselt; ihr Text liegt dann unverschlüsselt im Index. Nur einschalten, wenn der Computer gut geschützt ist (Anmeldung mit Passwort, verschlüsselte Festplatte). Anhänge verschlüsselter Nachrichten (ob vorhanden, Dateinamen) kommen immer in den Index.": "A questo scopo i messaggi cifrati vengono decifrati su questo computer; il loro testo è poi salvato non cifrato nell'indice. Attivare solo se il computer è ben protetto (accesso con password, disco cifrato). Gli allegati dei messaggi cifrati (se presenti, nomi dei file) entrano sempre nell'indice.",
   "Einstellungen → Daten → Suchindex": "Impostazioni → Dati → Indice di ricerca",
   "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "Il testo dei messaggi cifrati non viene cercato – attivarlo nelle impostazioni in Indice di ricerca",
-  "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "L’appuntamento «{0}» è ancora aperto e non è stato salvato. Uscire comunque?"
+  "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "L’appuntamento «{0}» è ancora aperto e non è stato salvato. Uscire comunque?",
+  "Teilnehmer einladen": "Invita partecipanti",
+  "Online-Besprechung erstellen": "Crea riunione online",
+  "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Ripetizione, mostra come, riservatezza, link e allegati"
 }

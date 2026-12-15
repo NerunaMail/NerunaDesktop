@@ -1402,6 +1402,8 @@ internal static class Snapshots
             null, _ => "anna.muster@example.com") { Meetings = meetings };
         OpenAlone(vm, zoomEvent);
         await Task.Delay(300);
+        await CheckEventButtonsAsync(vm, calendarController, services, personal, meeting, meetings, output);
+        OpenAlone(vm, zoomEvent);
         await SaveDialogAsync(vm.Dialogs[^1], output, "event-zoom-choice.png");
         var zoomMeeting = new Neruna.Core.Meetings.OnlineMeeting(Neruna.Core.Meetings.MeetingKinds.Zoom, "https://us06web.zoom.us/j/81234567890?pwd=Qk9tU1hYcFpLb3dNZ0x0dz09",
             Neruna.Core.Localization.Texts.T("Besprechungs-ID:") + " 812 3456 7890\n" + Neruna.Core.Localization.Texts.T("Kenncode:") + " 482913");
@@ -2750,6 +2752,54 @@ internal static class Snapshots
         Console.WriteLine($"Closed: detached={vm.IsCalendarDetached}, main shows {vm.CurrentPage.GetType().Name}, remembered={await services.GetRequiredService<ISettingsStore>().GetAsync("calendar.detached")}");
     }
 
+    // "Teilnehmer einladen", "Online-Besprechung erstellen" and "Erweitert" clicked with the mouse in a new event.
+    private static async Task CheckEventButtonsAsync(MainWindowViewModel vm, Neruna.Core.Calendar.CalendarController calendars, IServiceProvider services,
+        Neruna.Core.Calendar.CalendarInfo personal, Neruna.Core.Calendar.EventDraft meeting, Neruna.Core.Meetings.MeetingController meetings, string output)
+    {
+        var editor = new EventEditorViewModel(calendars, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal, personal with { RemoteId = "team", Name = "Team" }],
+            Neruna.Core.Calendar.EventDraft.New(meeting.Start), null, _ => "anna.muster@example.com")
+        {
+            Meetings = meetings,
+            KnownCategories = await services.GetRequiredService<Neruna.Core.Calendar.CalendarCategoryService>().GetAllAsync(),
+        };
+        OpenAlone(vm, editor);
+        await Task.Delay(300);
+        var window = DialogWindow.Of(editor)!;
+        await SaveDialogAsync(editor, output, "event-simple.png");
+        await Task.Delay(900); // the hint about another event at that time moves the buttons once
+        Dispatcher.UIThread.RunJobs();
+
+        async Task Click(string text)
+        {
+            var button = window.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible
+                && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == Neruna.Core.Localization.Texts.T(text)));
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            await Task.Delay(200);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        await Click("Teilnehmer einladen");
+        var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        Console.WriteLine($"Invite clicked: shown={editor.ShowAttendees}, typing there={focused?.FindAncestorOfType<Neruna.Desktop.Controls.RecipientBox>() is not null}");
+        await Click("Online-Besprechung erstellen");
+        await SaveDialogAsync(editor, output, "event-meeting-menu.png");
+        Console.WriteLine($"Meeting clicked with {editor.MeetingChoices.Count} services: created={editor.HasMeeting} (a menu asks which)");
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        await Task.Delay(100);
+        Console.WriteLine($"Esc in the menu: dialog open={DialogWindow.Of(editor) is not null}");
+        editor.MeetingChoices = [editor.MeetingChoices.Last()];
+        await Click("Online-Besprechung erstellen");
+        Console.WriteLine($"Meeting clicked with one service: created={editor.HasMeeting}");
+        await Click("Erweitert");
+        Console.WriteLine($"Erweitert clicked: open={editor.ShowAdvanced}");
+        await SaveDialogAsync(editor, output, "event-everything.png");
+        await Click("Weniger anzeigen");
+        Console.WriteLine($"Weniger anzeigen clicked: open={editor.ShowAdvanced}");
+        CloseDialogs(vm);
+    }
+
     private static void CloseDialogs(MainWindowViewModel vm) => vm.Dialogs.ToList().ForEach(vm.CloseDialog);
 
     private static void OpenAlone(MainWindowViewModel vm, ViewModelBase dialog)
@@ -2793,6 +2843,15 @@ internal static class Snapshots
         first.Title = "Geändert";
         Console.WriteLine($"New event typed: changes={first.HasChanges}, title '{firstWindow.Title}'");
         await SaveDialogAsync(first, output, "event-new-window.png");
+        var simple = firstWindow.ClientSize.Height;
+        first.ShowAdvanced = true;
+        await SaveDialogAsync(first, output, "event-new-advanced.png");
+        Console.WriteLine($"Erweitert: window {simple} -> {firstWindow.ClientSize.Height}, summary open '{first.AdvancedSummary}'");
+        first.IsCancelled = true;
+        first.ShowAdvanced = false;
+        await Task.Delay(150);
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"Erweitert closed: window {firstWindow.ClientSize.Height}, summary '{first.AdvancedSummary}'");
         await Press(firstWindow, Avalonia.Input.Key.Escape);
         Console.WriteLine($"Esc in the title: closed={DialogWindow.Of(first) is null}");
 
@@ -2812,6 +2871,9 @@ internal static class Snapshots
                 var (editor, own) = await NewAsync();
                 // An end before the start: Enter reaches "Speichern" (it says so) without storing anything.
                 editor.EndDate = editor.StartDate!.Value.AddDays(-3);
+                editor.ShowAttendees = true;
+                await Task.Delay(50);
+                Dispatcher.UIThread.RunJobs();
                 var field = find(own);
                 field.Focus();
                 var start = editor.StartTime;
