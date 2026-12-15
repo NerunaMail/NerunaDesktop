@@ -59,6 +59,7 @@ internal static class LiveScenario
 
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.LoadLocalAsync();
         vm.NavigateCommand.Execute(Section.Settings);
@@ -80,6 +81,7 @@ internal static class LiveScenario
         await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.LoadLocalAsync();
         vm.NavigateCommand.Execute(Section.Settings);
@@ -140,6 +142,7 @@ internal static class LiveScenario
         await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 1000 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.LoadLocalAsync();
         var cloud = vm.SettingsPage.Cloud;
@@ -196,6 +199,7 @@ internal static class LiveScenario
         await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.LoadLocalAsync();
         var cloud = vm.SettingsPage.Cloud;
@@ -261,6 +265,7 @@ internal static class LiveScenario
             await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: true));
             var vm = services.GetRequiredService<MainWindowViewModel>();
             var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+            DialogWindow.Attach(vm, vm.Layout, window);
             window.Show();
             await vm.InitializeAsync();
             var cloud = vm.SettingsPage.Cloud;
@@ -301,6 +306,7 @@ internal static class LiveScenario
             await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
             var vm = services.GetRequiredService<MainWindowViewModel>();
             var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+            DialogWindow.Attach(vm, vm.Layout, window);
             window.Show();
             await vm.LoadLocalAsync();
             var cloud = vm.SettingsPage.Cloud;
@@ -335,6 +341,7 @@ internal static class LiveScenario
         await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: true));
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.InitializeAsync();
 
@@ -389,6 +396,7 @@ internal static class LiveScenario
         await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.InitializeAsync();
 
@@ -509,6 +517,7 @@ internal static class LiveScenario
         await services.GetRequiredService<Neruna.Core.ISettingsStore>().SetAsync(Neruna.Core.SettingKeys.ComposeNewInWindow, "false");
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         // How long the UI thread is blocked at a stretch while the first sync runs (a timer ticks every 20 ms).
         var lastTick = System.Diagnostics.Stopwatch.StartNew();
@@ -675,10 +684,10 @@ internal static class LiveScenario
         await ChooseCalendarsAsync(vm, _ => true);
         await AddServerCalendarAsync(davUrl, user, "abo-ferien/", "Abo: Ferienplan Lea");
         vm.CalendarPage.ManageCommand.Execute(null);
-        var selection = (CalendarSelectionViewModel)vm.Overlay!;
+        var selection = vm.Dialogs.OfType<CalendarSelectionViewModel>().Single();
         await WaitAsync(() => !selection.IsBusy);
         Console.WriteLine("Calendar selection: " + string.Join(", ", selection.Sources.SelectMany(s => s.Calendars).Select(c => $"{c.Name}{(c.IsSelected ? " [x]" : " [ ]")}{(c.IsNew ? " neu" : "")}")));
-        await Snapshots.SaveAsync(window, output, "live-calendar-selection.png");
+        await Snapshots.SaveDialogAsync(selection, output, "live-calendar-selection.png");
         foreach (var item in selection.Sources.SelectMany(s => s.Calendars).Where(c => c.IsNew))
         {
             item.IsSelected = true;
@@ -687,21 +696,15 @@ internal static class LiveScenario
         await selection.ApplyCommand.ExecuteAsync(null);
         Console.WriteLine("Calendars after choosing: " + string.Join(", ", vm.CalendarPage.Calendars.Select(c => c.Info.Name)));
 
-        var editorShown = new TaskCompletionSource();
-        vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(vm.Overlay) && vm.Overlay is EventEditorViewModel)
-            {
-                editorShown.TrySetResult();
-            }
-        };
+        // Opened to read first, then "Bearbeiten".
         var firstEvent = vm.CalendarPage.Days.SelectMany(d => d.Events).First();
         await vm.CalendarPage.EditEventCommand.ExecuteAsync(firstEvent);
-        await editorShown.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Snapshots.SaveAsync(window, output, "live-event-editor.png");
+        await vm.Dialogs.OfType<EventDetailsViewModel>().Single().EditCommand.ExecuteAsync(null);
+        await WaitAsync(() => vm.Dialogs.OfType<EventEditorViewModel>().Any());
+        await Snapshots.SaveDialogAsync(vm.Dialogs[^1], output, "live-event-editor.png");
 
         // Save a change through the UI's view model and verify it landed on the server.
-        var editor = (EventEditorViewModel)vm.Overlay!;
+        var editor = vm.Dialogs.OfType<EventEditorViewModel>().Last();
         editor.Title += " (geändert)";
         await editor.SaveCommand.ExecuteAsync(null);
         Console.WriteLine("Event saved: " + (editor.Error ?? "ok"));
@@ -1034,11 +1037,12 @@ internal static class LiveScenario
         var occurrence = (await calendar.GetOccurrencesAsync([stored!.Value.Calendar], new DateTimeOffset(start.Date), new DateTimeOffset(start.Date.AddDays(1))))
             .First(o => o.Summary.EndsWith(tag, StringComparison.Ordinal));
         await vm.CalendarPage.OpenOccurrenceAsync(occurrence);
-        await WaitAsync(() => vm.Overlay is EventEditorViewModel);
-        var editor = (EventEditorViewModel)vm.Overlay!;
+        await vm.Dialogs.OfType<EventDetailsViewModel>().Single().EditCommand.ExecuteAsync(null);
+        await WaitAsync(() => vm.Dialogs.OfType<EventEditorViewModel>().Any());
+        var editor = vm.Dialogs.OfType<EventEditorViewModel>().Last();
         Console.WriteLine($"Editor as attendee: organizer={editor.Organizer}, can edit attendees={editor.CanEditAttendees}, statuses={string.Join(", ", editor.AttendeeStatuses.Select(a => a.Text + " " + a.State))}");
-        await Snapshots.SaveAsync(window, output, "live-event-attendee.png");
-        vm.Overlay = null;
+        await Snapshots.SaveDialogAsync(editor, output, "live-event-attendee.png");
+        vm.CloseDialog(editor);
 
         // A due reminder: an event in 10 minutes with the default reminder (30 min) is due at once.
         var soon = DateTime.Now.AddMinutes(10);
@@ -1432,7 +1436,7 @@ internal static class LiveScenario
     private static async Task ChooseCalendarsAsync(MainWindowViewModel vm, Func<CalendarChoiceItem, bool> select)
     {
         vm.CalendarPage.ManageCommand.Execute(null);
-        var selection = (CalendarSelectionViewModel)vm.Overlay!;
+        var selection = vm.Dialogs.OfType<CalendarSelectionViewModel>().Single();
         await WaitAsync(() => !selection.IsBusy);
         foreach (var item in selection.Sources.SelectMany(s => s.Calendars))
         {
@@ -1470,11 +1474,12 @@ internal static class LiveScenario
 
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        DialogWindow.Attach(vm, vm.Layout, window);
         window.Show();
         await vm.LoadLocalAsync();
         vm.NavigateCommand.Execute(Section.Calendar);
         vm.CalendarPage.ManageCommand.Execute(null);
-        var selection = (CalendarSelectionViewModel)vm.Overlay!;
+        var selection = vm.Dialogs.OfType<CalendarSelectionViewModel>().Single();
         await WaitAsync(() => !selection.IsBusy);
         await Task.Delay(300);
         Console.WriteLine("Sources: " + string.Join(", ", selection.Sources.Select(s => $"{s.Title}: {s.Summary}")));

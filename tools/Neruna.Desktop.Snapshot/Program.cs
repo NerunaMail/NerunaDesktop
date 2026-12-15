@@ -129,6 +129,7 @@ internal static class Snapshots
         var vm = services.GetRequiredService<MainWindowViewModel>();
         var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
         window.Show();
+        DialogWindow.Attach(vm, services.GetRequiredService<UiLayout>(), window);
 
         await vm.InitializeAsync();
 
@@ -1207,7 +1208,7 @@ internal static class Snapshots
         var firstGroup = vm.CalendarPage.CalendarGroups.First(g => g.Items.Count > 1);
         var before = string.Join(", ", firstGroup.Items.Select(i => i.Name));
         vm.CalendarPage.ManageCommand.Execute(null);
-        var calendarSelection = (CalendarSelectionViewModel)vm.Overlay!;
+        var calendarSelection = vm.Dialogs.OfType<CalendarSelectionViewModel>().Single();
         for (var i = 0; i < 50 && (calendarSelection.IsBusy || calendarSelection.Sources.Count == 0); i++)
         {
             await Task.Delay(100);
@@ -1219,7 +1220,7 @@ internal static class Snapshots
         moved.StoresColorsOnServer = true;
         calendarSelection.SelectedSource = null;
         calendarSelection.SelectedSource = moved;
-        await SaveAsync(window, output, "calendar-selection-colors.png");
+        await SaveDialogAsync(calendarSelection, output, "calendar-selection-colors.png");
         // The last calendar to the top: in "Meine Kalender" it comes first.
         var last = moved.Calendars.Last();
         while (last.CanMoveUp)
@@ -1233,7 +1234,7 @@ internal static class Snapshots
         }
 
         await Task.Delay(300);
-        await SaveAsync(window, output, "calendar-manage.png");
+        await SaveDialogAsync(calendarSelection, output, "calendar-manage.png");
         await calendarSelection.ApplyCommand.ExecuteAsync(null);
         await vm.CalendarPage.ReloadAsync();
         Console.WriteLine($"Calendar order: {before} -> {string.Join(", ", vm.CalendarPage.CalendarGroups.First(g => g.AccountId == firstGroup.AccountId).Items.Select(i => i.Name))}");
@@ -1247,8 +1248,9 @@ internal static class Snapshots
             // Opening an event shows it to read first: links clickable, "Bearbeiten" (a series: only this one or all).
             await vm.CalendarPage.OpenOccurrenceAsync(((TimedEventItem)eventButton.DataContext!).Item.Occurrence);
             await Task.Delay(300);
-            await SaveAsync(window, output, "calendar-event-details.png");
-            vm.Overlay = null;
+            var eventDetails = vm.Dialogs.OfType<EventDetailsViewModel>().Single();
+            await SaveDialogAsync(eventDetails, output, "calendar-event-details.png");
+            vm.CloseDialog(eventDetails);
             var shown = TopLevel.GetTopLevel(eventButton)!.GetVisualDescendants().OfType<ContextMenu>().FirstOrDefault()
                         ?? Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(eventButton)?.GetVisualDescendants().OfType<ContextMenu>().FirstOrDefault();
             var occurrence = ((TimedEventItem)eventButton.DataContext!).Item.Occurrence;
@@ -1258,6 +1260,9 @@ internal static class Snapshots
             {
                 openMenu.Close();
             }
+
+            await vm.CalendarPage.OpenOccurrenceAsync(occurrence);
+            await CheckDialogKeysAsync(vm, window, vm.Dialogs.OfType<EventDetailsViewModel>().Single(), output);
 
             shown?.Close();
             Dispatcher.UIThread.RunJobs();
@@ -1283,16 +1288,16 @@ internal static class Snapshots
 
         // "Drucken": the print dialog with the week, the month and the list as pages.
         vm.CalendarPage.PrintCommand.Execute(null);
-        if (vm.Overlay is CalendarPrintViewModel print)
+        if (vm.Dialogs.OfType<CalendarPrintViewModel>().FirstOrDefault() is { } print)
         {
             await print.RefreshAsync();
-            await SaveAsync(window, output, "calendar-print.png");
+            await SaveDialogAsync(print, output, "calendar-print.png");
             print.Layout = CalendarPrintViewModel.Layouts[2];
             await print.RefreshAsync();
-            await SaveAsync(window, output, "calendar-print-month.png");
+            await SaveDialogAsync(print, output, "calendar-print-month.png");
             print.Layout = CalendarPrintViewModel.Layouts[3];
             await print.RefreshAsync();
-            await SaveAsync(window, output, "calendar-print-list.png");
+            await SaveDialogAsync(print, output, "calendar-print-list.png");
             print.CancelCommand.Execute(null);
         }
 
@@ -1313,11 +1318,11 @@ internal static class Snapshots
                 new Neruna.Core.Calendar.EventAttendee("nadia.rossi@example.com", "Nadia Rossi"),
             ],
         };
-        vm.Overlay = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal], meeting,
-            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com");
-        await SaveAsync(window, output, "event-attendees.png");
+        OpenAlone(vm, new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal], meeting,
+            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com"));
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-attendees.png");
         // A weekly series with an end, its web page and links as attachments; times are typed.
-        vm.Overlay = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
+        OpenAlone(vm, new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
             meeting with
             {
                 Attendees = [],
@@ -1328,10 +1333,10 @@ internal static class Snapshots
                 Url = "https://messe.example.com/2026",
                 Links = [new Uri("https://example.com/hallenplan.pdf")],
             },
-            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com");
-        await SaveAsync(window, output, "event-series-end.png");
+            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com"));
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-series-end.png");
         // Monthly on the n-th weekday, ending after a number of times.
-        vm.Overlay = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
+        OpenAlone(vm, new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
             meeting with
             {
                 Attendees = [],
@@ -1344,28 +1349,28 @@ internal static class Snapshots
                 },
                 IsCancelled = true,
             },
-            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com");
-        await SaveAsync(window, output, "event-series-monthly.png");
+            (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com"));
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-series-monthly.png");
         // Categories chosen in the editor, the list open.
         var categoryEditor = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
             meeting with { Categories = ["Besprechung", "Projekt"] }, (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com")
         {
             KnownCategories = await services.GetRequiredService<Neruna.Core.Calendar.CalendarCategoryService>().GetAllAsync(),
         };
-        vm.Overlay = categoryEditor;
-        await SaveAsync(window, output, "event-categories.png");
+        OpenAlone(vm, categoryEditor);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-categories.png");
         // Only one occurrence of a series: repetition and calendar stay with the series.
-        vm.Overlay = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
-            meeting with { Attendees = [] }, (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com") { Occurrence = new DateTimeOffset(meeting.Start) };
-        await SaveAsync(window, output, "event-occurrence.png");
-        if (window.GetVisualDescendants().OfType<DropDownButton>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Flyout is Flyout) is { } categoryButton)
+        OpenAlone(vm, new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
+            meeting with { Attendees = [] }, (personal, "personal-2@demo.neruna"), _ => "anna.muster@example.com") { Occurrence = new DateTimeOffset(meeting.Start) });
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-occurrence.png");
+        if (DialogWindow.Of(vm.Dialogs[^1])!.GetVisualDescendants().OfType<DropDownButton>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Flyout is Flyout) is { } categoryButton)
         {
             categoryButton.Flyout!.ShowAt(categoryButton);
-            await SaveAsync(window, output, "event-categories-open.png");
+            await SaveDialogAsync(vm.Dialogs[^1], output, "event-categories-open.png");
             categoryButton.Flyout.Hide();
         }
 
-        vm.Overlay = null;
+        CloseDialogs(vm);
 
         // Online meeting: a Jitsi server set up (Einstellungen → Besprechungen), the meeting added in the editor.
         var meetings = services.GetRequiredService<Neruna.Core.Meetings.MeetingController>();
@@ -1376,12 +1381,12 @@ internal static class Snapshots
         }));
         var online = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal], meeting with { Location = null },
             null, _ => "anna.muster@example.com") { Meetings = meetings };
-        vm.Overlay = online;
+        OpenAlone(vm, online);
         await Task.Delay(300);
-        await SaveAsync(window, output, "event-meeting-choice.png");
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-meeting-choice.png");
         await online.AddMeetingCommand.ExecuteAsync(null);
-        await SaveAsync(window, output, "event-meeting.png");
-        vm.Overlay = null;
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-meeting.png");
+        CloseDialogs(vm);
 
         // The same with a connected Zoom account (also for the Zoom Marketplace listing). The meeting itself would
         // need Zoom's API: it is put in as Zoom would return it.
@@ -1395,16 +1400,16 @@ internal static class Snapshots
         }));
         var zoomEvent = new EventEditorViewModel(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal], meeting with { Location = null },
             null, _ => "anna.muster@example.com") { Meetings = meetings };
-        vm.Overlay = zoomEvent;
+        OpenAlone(vm, zoomEvent);
         await Task.Delay(300);
-        await SaveAsync(window, output, "event-zoom-choice.png");
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-zoom-choice.png");
         var zoomMeeting = new Neruna.Core.Meetings.OnlineMeeting(Neruna.Core.Meetings.MeetingKinds.Zoom, "https://us06web.zoom.us/j/81234567890?pwd=Qk9tU1hYcFpLb3dNZ0x0dz09",
             Neruna.Core.Localization.Texts.T("Besprechungs-ID:") + " 812 3456 7890\n" + Neruna.Core.Localization.Texts.T("Kenncode:") + " 482913");
         zoomEvent.Description = zoomMeeting.AddTo(zoomEvent.Description);
         zoomEvent.Location = Neruna.Core.Localization.Texts.F("{0}-Besprechung", zoomMeeting.Name);
         zoomEvent.Meeting = zoomMeeting;
-        await SaveAsync(window, output, "event-zoom.png");
-        vm.Overlay = null;
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-zoom.png");
+        CloseDialogs(vm);
 
         // Status bar → status window: per account and service how the last run went.
         await vm.SyncCommand.ExecuteAsync(null);
@@ -1477,14 +1482,14 @@ internal static class Snapshots
         // Special calendars: birthdays (reminder asked) and holidays of a canton, computed by Neruna.
         var specialAccounts = services.GetRequiredService<Neruna.Core.IAccountStore>();
         var special = new SpecialCalendarViewModel(services.GetRequiredService<Neruna.Core.Accounts.AccountSetupService>(), await specialAccounts.GetAccountsAsync());
-        vm.Overlay = special;
-        await SaveAsync(window, output, "special-calendar-birthdays.png");
+        OpenAlone(vm, special);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "special-calendar-birthdays.png");
         await special.AddCommand.ExecuteAsync(null);
         special = new SpecialCalendarViewModel(services.GetRequiredService<Neruna.Core.Accounts.AccountSetupService>(), await specialAccounts.GetAccountsAsync());
         special.SelectedCountry = special.Countries.First(c => c.Code == "CH");
         special.SelectedRegion = special.Regions.First(r => r.Code == "LU");
-        vm.Overlay = special;
-        await SaveAsync(window, output, "special-calendar-holidays.png");
+        OpenAlone(vm, special);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "special-calendar-holidays.png");
         await special.AddCommand.ExecuteAsync(null);
 
         // Scheduling polls (Neruna Cloud): the answers of a poll, and planning one. Filled in by hand – no server here.
@@ -1492,18 +1497,18 @@ internal static class Snapshots
         var pollsView = new PollsViewModel(schedulingPolls);
         pollsView.Items.Add(new PollListItem(DemoPoll(), DemoConnection("Beispiel AG")));
         pollsView.Selected = pollsView.Items[0];
-        vm.Overlay = pollsView;
-        await SaveAsync(window, output, "polls.png");
+        OpenAlone(vm, pollsView);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "polls.png");
         // Without Neruna Cloud (the demo has none): what is needed, and "Neue Terminumfrage" switched off.
         var noCloud = new PollsViewModel(schedulingPolls);
         await noCloud.RefreshAsync();
-        vm.Overlay = noCloud;
-        await SaveAsync(window, output, "polls-no-cloud.png");
+        OpenAlone(vm, noCloud);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "polls-no-cloud.png");
         Console.WriteLine($"Polls without cloud: needs cloud={noCloud.NeedsCloud}, new enabled={noCloud.NewCommand.CanExecute(null)}");
-        vm.Overlay = new PollEditorViewModel(schedulingPolls, [DemoConnection("Beispiel AG"), DemoConnection("Verein Muster")], null, "Teamsitzung Dezember",
-            [new Neruna.Core.Calendar.EventAttendee("beat@example.com", "Beat Beispiel"), new Neruna.Core.Calendar.EventAttendee("carla@example.com", "Carla Zeller")]);
-        await SaveAsync(window, output, "poll-editor.png");
-        vm.Overlay = null;
+        OpenAlone(vm, new PollEditorViewModel(schedulingPolls, [DemoConnection("Beispiel AG"), DemoConnection("Verein Muster")], null, "Teamsitzung Dezember",
+            [new Neruna.Core.Calendar.EventAttendee("beat@example.com", "Beat Beispiel"), new Neruna.Core.Calendar.EventAttendee("carla@example.com", "Carla Zeller")]));
+        await SaveDialogAsync(vm.Dialogs[^1], output, "poll-editor.png");
+        CloseDialogs(vm);
         vm.CalendarPage.OpenPollCount = 2;
         vm.CalendarPage.OverduePollCount = 1;
         await calendarController.SyncAllAsync();
@@ -1594,19 +1599,19 @@ internal static class Snapshots
         // "Internet-Kalender abonnieren": a web address or a file on this computer.
         vm.CalendarPage.SubscribeCommand.Execute(null);
         await Task.Delay(300);
-        if (vm.Overlay is IcsSubscriptionViewModel subscription)
+        if (vm.Dialogs.OfType<IcsSubscriptionViewModel>().FirstOrDefault() is { } subscription)
         {
             subscription.Url = OperatingSystem.IsWindows() ? @"C:\Users\Anna\Kalender\Ferien Team.ics" : "/home/anna/Kalender/Ferien Team.ics";
             subscription.Name = "Ferien Team";
             await Task.Delay(200);
-            await SaveAsync(window, output, "calendar-subscribe-file.png");
+            await SaveDialogAsync(subscription, output, "calendar-subscribe-file.png");
             subscription.CancelCommand.Execute(null);
         }
 
         // "Termine importieren": a timetable file read, into an own calendar.
         vm.CalendarPage.ImportCommand.Execute(null);
         await Task.Delay(300);
-        if (vm.Overlay is IcsImportViewModel import)
+        if (vm.Dialogs.OfType<IcsImportViewModel>().FirstOrDefault() is { } import)
         {
             var timetable = Path.Combine(Path.GetTempPath(), "Fahrplan Pendeln.ics");
             await File.WriteAllTextAsync(timetable, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Demo//DE\r\n"
@@ -1614,7 +1619,7 @@ internal static class Snapshots
                 + "END:VCALENDAR\r\n");
             await import.LoadAsync(timetable);
             await Task.Delay(200);
-            await SaveAsync(window, output, "calendar-import.png");
+            await SaveDialogAsync(import, output, "calendar-import.png");
             import.CancelCommand.Execute(null);
             File.Delete(timetable);
         }
@@ -2736,14 +2741,117 @@ internal static class Snapshots
         vm.IsCalendarWindowActive = () => true; // headless: no window is ever active
         vm.CalendarPage.ManageCommand.Execute(null);
         await Task.Delay(300);
-        Console.WriteLine($"Dialog from the calendar window: in it={vm.HasCalendarOverlay}, over the main window={vm.HasOverlay}");
-        await SaveAsync(calendarWindow, output, "calendar-window-dialog.png");
-        vm.Overlay = null;
+        Console.WriteLine($"Dialog from the calendar window: own window={DialogWindow.Of(vm.Dialogs[^1]) is not null}, over a window={vm.HasOverlay || vm.HasCalendarOverlay}");
+        CloseDialogs(vm);
 
         calendarWindow.Close();
         await Task.Delay(100);
         Dispatcher.UIThread.RunJobs();
         Console.WriteLine($"Closed: detached={vm.IsCalendarDetached}, main shows {vm.CurrentPage.GetType().Name}, remembered={await services.GetRequiredService<ISettingsStore>().GetAsync("calendar.detached")}");
+    }
+
+    private static void CloseDialogs(MainWindowViewModel vm) => vm.Dialogs.ToList().ForEach(vm.CloseDialog);
+
+    private static void OpenAlone(MainWindowViewModel vm, ViewModelBase dialog)
+    {
+        CloseDialogs(vm);
+        vm.OpenDialog(dialog);
+    }
+
+    public static Task SaveDialogAsync(ViewModelBase dialog, string output, string name) =>
+        SaveAsync(DialogWindow.Of(dialog) ?? throw new InvalidOperationException("No window for " + dialog.GetType().Name), output, name);
+
+    // The calendar's dialogs in their own windows: the main window stays usable; Enter and Esc are OK and Abbrechen from
+    // every field, except where a list is open or a text has several lines.
+    private static async Task CheckDialogKeysAsync(MainWindowViewModel vm, MainWindow window, EventDetailsViewModel details, string output)
+    {
+        async Task Press(Window on, Avalonia.Input.Key key, Avalonia.Input.RawInputModifiers modifiers = Avalonia.Input.RawInputModifiers.None)
+        {
+            on.KeyPress(key, modifiers, key == Avalonia.Input.Key.Escape ? Avalonia.Input.PhysicalKey.Escape : Avalonia.Input.PhysicalKey.Enter, null);
+            await Task.Delay(150);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        async Task<(EventEditorViewModel Editor, DialogWindow Window)> NewAsync()
+        {
+            vm.CalendarPage.NewEventCommand.Execute(null);
+            await Task.Delay(300);
+            Dispatcher.UIThread.RunJobs();
+            var editor = vm.Dialogs.OfType<EventEditorViewModel>().Last();
+            return (editor, DialogWindow.Of(editor)!);
+        }
+
+        await Press(DialogWindow.Of(details)!, Avalonia.Input.Key.Escape);
+        Console.WriteLine($"Details, Esc: closed={DialogWindow.Of(details) is null}, dialogs={vm.Dialogs.Count}");
+
+        var (first, firstWindow) = await NewAsync();
+        Console.WriteLine($"New event untouched: changes={first.HasChanges}");
+        vm.NavigateCommand.Execute(Section.Mail);
+        await Task.Delay(200);
+        Console.WriteLine($"Mails beside the event: main shows {vm.CurrentPage.GetType().Name}, covered={vm.HasOverlay}, event open={firstWindow.IsVisible}");
+        vm.NavigateCommand.Execute(Section.Calendar);
+        first.Title = "Geändert";
+        Console.WriteLine($"New event typed: changes={first.HasChanges}, title '{firstWindow.Title}'");
+        await SaveDialogAsync(first, output, "event-new-window.png");
+        await Press(firstWindow, Avalonia.Input.Key.Escape);
+        Console.WriteLine($"Esc in the title: closed={DialogWindow.Of(first) is null}");
+
+        foreach (var (name, find) in new (string, Func<Window, Control>)[]
+        {
+            ("title", w => w.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "TitleBox")),
+            ("check box", w => w.GetVisualDescendants().OfType<CheckBox>().First(c => c.IsEffectivelyVisible)),
+            ("list", w => w.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled)),
+            ("date", w => w.GetVisualDescendants().OfType<CalendarDatePicker>().First().GetVisualDescendants().OfType<TextBox>().First()),
+            ("time", w => w.GetVisualDescendants().OfType<Neruna.Desktop.Controls.TimeBox>().First()),
+            ("attendees", w => w.GetVisualDescendants().OfType<Neruna.Desktop.Controls.RecipientBox>().First().GetVisualDescendants().OfType<TextBox>().First()),
+            ("description", w => w.GetVisualDescendants().OfType<TextBox>().First(t => t.AcceptsReturn && t.IsEffectivelyVisible)),
+        })
+        {
+            foreach (var key in new[] { Avalonia.Input.Key.Escape, Avalonia.Input.Key.Enter })
+            {
+                var (editor, own) = await NewAsync();
+                // An end before the start: Enter reaches "Speichern" (it says so) without storing anything.
+                editor.EndDate = editor.StartDate!.Value.AddDays(-3);
+                var field = find(own);
+                field.Focus();
+                var start = editor.StartTime;
+                if (name == "time")
+                {
+                    ((TextBox)field).Text = "7:05";
+                }
+
+                await Press(own, key);
+                Console.WriteLine($"{key} in {name}: focused={field.GetType().Name}, closed={DialogWindow.Of(editor) is null}, saving tried={editor.Error is not null}"
+                    + (name == "time" ? $", time {start} -> {editor.StartTime}" : string.Empty));
+                if (name == "description" && key == Avalonia.Input.Key.Enter)
+                {
+                    await Press(own, key, Avalonia.Input.RawInputModifiers.Control);
+                    Console.WriteLine($"Ctrl+Enter in description: saving tried={editor.Error is not null}");
+                }
+
+                CloseDialogs(vm);
+            }
+        }
+
+        // An open list takes Esc itself; the window's X is "Abbrechen".
+        var (withList, listWindow) = await NewAsync();
+        var combo = listWindow.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled);
+        combo.Focus();
+        combo.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        await Press(listWindow, Avalonia.Input.Key.Escape);
+        Console.WriteLine($"Esc in an open list: list open={combo.IsDropDownOpen}, dialog open={DialogWindow.Of(withList) is not null}");
+        var cancelled = false;
+        withList.Finished += (_, changed) => cancelled = !changed;
+        listWindow.Close();
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"Closed with X: cancelled={cancelled}, dialogs={vm.Dialogs.Count}");
+
+        vm.CalendarPage.ManageCommand.Execute(null);
+        vm.CalendarPage.ManageCommand.Execute(null);
+        Console.WriteLine($"'Kalender verwalten' twice: {vm.Dialogs.Count} window");
+        CloseDialogs(vm);
+        window.Activate();
     }
 
     public static async Task SaveAsync(Window window, string output, string name)

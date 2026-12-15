@@ -8,7 +8,7 @@ using static Neruna.Core.Localization.Texts;
 namespace Neruna.Desktop.ViewModels;
 
 /// <summary>Subscribe to an internet calendar (ICS/webcal) – a second calendar provider next to CalDAV.</summary>
-internal sealed partial class IcsSubscriptionViewModel(AccountSetupService setup, Infrastructure.IFileService files) : ViewModelBase
+internal sealed partial class IcsSubscriptionViewModel(AccountSetupService setup, Infrastructure.IFileService files) : ViewModelBase, IWindowDialog
 {
     public event EventHandler<bool>? Finished;
 
@@ -81,6 +81,8 @@ internal sealed partial class IcsSubscriptionViewModel(AccountSetupService setup
             }
         }
     }
+
+    public string WindowTitle => T("Internet-Kalender abonnieren");
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, false);

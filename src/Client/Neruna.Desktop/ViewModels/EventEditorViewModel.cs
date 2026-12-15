@@ -83,7 +83,7 @@ internal sealed partial class CategoryChoice(string name, string? color, bool is
 internal sealed record AttendeeStatus(string Text, string State);
 
 /// <summary>Create/edit/delete one event: a series as a whole, or one occurrence of it (<see cref="Occurrence"/>).</summary>
-internal sealed partial class EventEditorViewModel : ViewModelBase
+internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialog
 {
     private readonly CalendarController _calendar;
     private readonly InvitationService _invitations;
@@ -789,6 +789,24 @@ internal sealed partial class EventEditorViewModel : ViewModelBase
             return T("Gelöscht, aber die Teilnehmer konnten nicht benachrichtigt werden: ") + ex.Message;
         }
     }
+
+    /// <summary>The stored event being edited; null for a new one.</summary>
+    public (CalendarInfo Calendar, string RemoteId)? Existing => _existing;
+
+    public string WindowTitle => string.IsNullOrWhiteSpace(Title) ? Heading : $"{Title.Trim()} – {Heading}";
+
+    private string? _shown;
+
+    /// <summary>From here on, differences count as changes by the user (<see cref="HasChanges"/>).</summary>
+    public void TrackChanges() => _shown ??= FieldValues();
+
+    /// <summary>Changed since it was shown, and not saved.</summary>
+    public bool HasChanges => !IsReadOnly && Saved is null && _shown is { } shown && shown != FieldValues();
+
+    private string FieldValues() => string.Join('\u001f', Title, Location, Description, Url, LinksText, IsAllDay, StartDate, StartTime, EndDate, EndTime, AttendeesText,
+        SelectedCalendar is { } target ? CalendarController.CalendarKey(target) : null, Reminder?.Minutes, ShowAs?.Value, Privacy?.Value, IsCancelled, Meeting?.JoinUrl,
+        string.Join(',', SelectedCategories.Select(c => c.Name)),
+        Repeat.Selected, Repeat.Interval, Repeat.Monthly, Repeat.EndMode, Repeat.EndDate, Repeat.Count);
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, false);

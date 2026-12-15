@@ -3174,5 +3174,6 @@
   "Auch den Text verschlüsselter Nachrichten in den Index aufnehmen": "Ajouter aussi le texte des messages chiffrés à l'index",
   "Verschlüsselte Nachrichten werden dafür auf diesem Computer entschlüsselt; ihr Text liegt dann unverschlüsselt im Index. Nur einschalten, wenn der Computer gut geschützt ist (Anmeldung mit Passwort, verschlüsselte Festplatte). Anhänge verschlüsselter Nachrichten (ob vorhanden, Dateinamen) kommen immer in den Index.": "Les messages chiffrés sont pour cela déchiffrés sur cet ordinateur ; leur texte est alors stocké en clair dans l'index. N'activez cette option que si l'ordinateur est bien protégé (connexion avec mot de passe, disque chiffré). Les pièces jointes des messages chiffrés (présence, noms de fichier) sont toujours ajoutées à l'index.",
   "Einstellungen → Daten → Suchindex": "Paramètres → Données → Index de recherche",
-  "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "Le texte des messages chiffrés n'est pas recherché – l'activer dans les paramètres sous Index de recherche"
+  "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "Le texte des messages chiffrés n'est pas recherché – l'activer dans les paramètres sous Index de recherche",
+  "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "Le rendez-vous « {0} » est encore ouvert et n’est pas enregistré. Quitter quand même ?"
 }

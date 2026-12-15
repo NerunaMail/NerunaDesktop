@@ -188,11 +188,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
     private void WireMailPage()
     {
         MailPage.StatusMessage += (_, message) => StatusText = message;
-        MailPage.Agenda.OpenRequested += async (_, occurrence) =>
-        {
-            CurrentPage = CalendarPage;
-            await CalendarPage.OpenOccurrenceAsync(occurrence);
-        };
+        MailPage.Agenda.OpenRequested += async (_, occurrence) => await OpenOccurrenceAsync(occurrence);
         MailPage.CalendarChanged += async (_, _) => await CalendarChangedAsync();
         MailPage.Tree.AccountsReordered += async (_, _) => await SettingsPage.Accounts.ReloadAsync();
         MailPage.PropertyChanged += async (_, e) =>
@@ -248,8 +244,8 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
         CalendarPage.SpecialRequested += async (_, _) => await ShowSpecialCalendarAsync();
         CalendarPage.PollsRequested += async (_, _) => await ShowPollsAsync();
         CalendarPage.RemoveRequested += async (_, info) => await RemoveCalendarAccountAsync(info);
-        CalendarPage.EditorRequested += (_, editor) => ShowEditor(editor, CalendarChangedAsync);
-        CalendarPage.DetailsRequested += (_, details) => ShowEditor(details, CalendarChangedAsync);
+        CalendarPage.EditorRequested += (_, editor) => ShowEventEditor(editor);
+        CalendarPage.DetailsRequested += (_, details) => ShowEventDetails(details);
         CalendarPage.StatusMessage += (_, message) => StatusText = message;
         CalendarPage.TaskListsChanged += async (_, _) => await TasksPage.ReloadAsync();
         CalendarPage.TaskOpenRequested += async (_, occurrence) =>
@@ -604,11 +600,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
     public double OverlayWidth => Overlay switch
     {
         GroupEditorViewModel { IsReadOnly: false } => 980,
-        CalendarSelectionViewModel { HasSeveralSources: true } => 1040, // accounts beside the calendars, long names
-        CalendarSelectionViewModel or AddressBookSelectionViewModel => 760,
-        CalendarPrintViewModel => 1080, // options beside a page preview
-        PollsViewModel => 1000, // the polls beside the answers of the chosen one
-        PollEditorViewModel => 780, // date, two times and the buttons in one line per proposal
+        AddressBookSelectionViewModel => 760,
         AccountTransferDialogViewModel => 900, // the QR code (up to ~520 px) with PIN and instructions beside it
         SyncStatusViewModel or BackupChangesViewModel => 820, // account, service and state in one line, errors below
         _ => 640,
@@ -1110,9 +1102,12 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
     // "Element öffnen" in the reminder window: the event in the calendar's editor.
     private async Task OpenReminderAsync(Neruna.Core.Calendar.CalendarOccurrence occurrence)
     {
-        NotificationService.ActivateMainWindow();
-        CurrentPage = CalendarPage;
-        await CalendarPage.OpenOccurrenceAsync(occurrence);
+        if (occurrence.IsTask)
+        {
+            NotificationService.ActivateMainWindow();
+        }
+
+        await OpenOccurrenceAsync(occurrence);
     }
 
     [RelayCommand]
@@ -1299,35 +1294,55 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
         Overlay = dialog;
     }
 
+    // Added: the calendar with it – unless the user has gone elsewhere in the main window meanwhile.
+    private void ShowCalendarAfter(ViewModelBase openedOn)
+    {
+        if (CurrentPage == openedOn)
+        {
+            CurrentPage = CalendarPage;
+        }
+    }
+
     private void ShowIcsSubscription()
     {
+        if (ShowOpenDialog<IcsSubscriptionViewModel>())
+        {
+            return;
+        }
+
+        var openedOn = CurrentPage;
         var subscription = new IcsSubscriptionViewModel(_setup, _files);
         subscription.Finished += async (_, created) =>
         {
-            Overlay = null;
+            CloseDialog(subscription);
             if (created)
             {
                 HasAccounts = true;
                 await SyncAsync();
-                CurrentPage = CalendarPage;
+                ShowCalendarAfter(openedOn);
             }
         };
-        Overlay = subscription;
+        OpenDialog(subscription);
     }
 
     private void ShowIcsImport(IReadOnlyList<CalendarInfo> writable, CalendarInfo? preferred)
     {
+        if (ShowOpenDialog<IcsImportViewModel>())
+        {
+            return;
+        }
+
         var import = new IcsImportViewModel(_calendar, _files, writable, preferred);
         import.Finished += async (_, imported) =>
         {
-            Overlay = null;
+            CloseDialog(import);
             if (imported)
             {
                 StatusText = import.ResultMessage ?? StatusText;
                 await CalendarPage.ReloadAsync();
             }
         };
-        Overlay = import;
+        OpenDialog(import);
     }
 
     /// <summary>The number of running polls on "Terminumfragen" (and "!" for those over but not fixed).</summary>
@@ -1349,16 +1364,21 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
     /// <summary>Kalender → Terminumfragen: the polls with their answers; fixing a date opens the event.</summary>
     private async Task ShowPollsAsync()
     {
+        if (ShowOpenDialog<PollsViewModel>())
+        {
+            return;
+        }
+
         var polls = new Neruna.Core.Cloud.SchedulingPolls(_cloudController);
         var view = new PollsViewModel(polls);
         view.Closed += (_, _) =>
         {
-            Overlay = null;
+            CloseDialog(view);
             _ = RefreshPollBadgeAsync();
         };
         view.CloudSetupRequested += (_, _) =>
         {
-            Overlay = null;
+            CloseDialog(view);
             CurrentPage = SettingsPage;
             SettingsPage.Section = SettingsSection.Cloud;
         };
@@ -1370,13 +1390,13 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
-            Overlay = null;
+            CloseDialog(view);
             CurrentPage = MailPage;
             await MailPage.ComposePollAsync(request.Poll, request.Password);
         };
         view.FixRequested += async (_, request) =>
         {
-            Overlay = null;
+            CloseDialog(view);
             var editor = await CalendarPage.OpenPollResultAsync(request.Poll, request.Option);
             editor.Finished += async (_, saved) =>
             {
@@ -1398,24 +1418,30 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
                 }
             };
         };
-        Overlay = view;
+        OpenDialog(view);
         await view.RefreshAsync();
     }
 
     private async Task ShowSpecialCalendarAsync()
     {
+        if (ShowOpenDialog<SpecialCalendarViewModel>())
+        {
+            return;
+        }
+
+        var openedOn = CurrentPage;
         var special = new SpecialCalendarViewModel(_setup, await _accounts.GetAccountsAsync());
         special.Finished += async (_, created) =>
         {
-            Overlay = null;
+            CloseDialog(special);
             if (created)
             {
                 HasAccounts = true;
                 await SyncAsync();
-                CurrentPage = CalendarPage;
+                ShowCalendarAfter(openedOn);
             }
         };
-        Overlay = special;
+        OpenDialog(special);
     }
 
     // "Schnellaktion erstellen?" – not over another dialog (then it is asked again after three more moves).
@@ -1440,37 +1466,39 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
 
     private void ShowCalendarPrint()
     {
+        if (ShowOpenDialog<CalendarPrintViewModel>())
+        {
+            return;
+        }
+
         var print = new CalendarPrintViewModel(_calendar, _files, CalendarPage.CalendarGroups.SelectMany(g => g.Items), CalendarViewModel.StartOfWeek(CalendarPage.WeekStart), CalendarPage.IsWorkWeek);
         print.Finished += (_, _) =>
         {
-            Overlay = null;
+            CloseDialog(print);
             print.Release();
         };
-        Overlay = print;
+        OpenDialog(print);
         _ = print.RefreshAsync();
     }
 
     private void ShowCalendarSelection()
     {
+        if (ShowOpenDialog<CalendarSelectionViewModel>())
+        {
+            return;
+        }
+
         var selection = new CalendarSelectionViewModel(_calendar, _settings, CalendarPage.Categories);
         selection.Finished += async (_, changed) =>
         {
-            Overlay = null;
+            CloseDialog(selection);
             if (changed)
             {
                 await CalendarPage.ReloadAsync();
                 StatusText = F("Kalender aktualisiert um {0:t}", DateTime.Now);
             }
         };
-        // Several accounts: the two-column layout needs more room once they are known.
-        selection.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(CalendarSelectionViewModel.HasSeveralSources))
-            {
-                OnPropertyChanged(nameof(OverlayWidth));
-            }
-        };
-        Overlay = selection;
+        OpenDialog(selection);
         _ = selection.RefreshAsync();
     }
 
@@ -1499,15 +1527,12 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
             if (changed)
             {
                 _ = reload();
-                StatusText = (sender as EventEditorViewModel)?.ResultMessage ?? (sender as TaskEditorViewModel)?.ResultMessage ?? F("Gespeichert um {0:t}", DateTime.Now);
+                StatusText = (sender as TaskEditorViewModel)?.ResultMessage ?? F("Gespeichert um {0:t}", DateTime.Now);
             }
         }
 
         switch (editor)
         {
-            case EventEditorViewModel eventEditor:
-                eventEditor.Finished += OnFinished;
-                break;
             case ContactEditorViewModel contactEditor:
                 contactEditor.Finished += OnFinished;
                 break;
@@ -1519,9 +1544,6 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
                 break;
             case TaskEditorViewModel taskEditor:
                 taskEditor.Finished += OnFinished;
-                break;
-            case EventDetailsViewModel details:
-                details.Finished += OnFinished;
                 break;
         }
 

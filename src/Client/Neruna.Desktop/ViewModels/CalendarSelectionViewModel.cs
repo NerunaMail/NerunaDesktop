@@ -14,7 +14,7 @@ namespace Neruna.Desktop.ViewModels;
 /// and per account the one its invitations go into – both chosen from the calendars shown, so the lists are current.
 /// The arrows set the order of the calendars within their account in "Meine Kalender".
 /// </summary>
-internal sealed partial class CalendarSelectionViewModel(CalendarController calendar, ISettingsStore settings, CalendarCategoryService? categories = null) : ViewModelBase
+internal sealed partial class CalendarSelectionViewModel(CalendarController calendar, ISettingsStore settings, CalendarCategoryService? categories = null) : ViewModelBase, IWindowDialog
 {
     public event EventHandler<bool>? Finished;
 
@@ -277,6 +277,8 @@ internal sealed partial class CalendarSelectionViewModel(CalendarController cale
             group.Error = T("Kategorien des Servers nicht übernommen: ") + ex.Message;
         }
     }
+
+    public string WindowTitle => T("Kalender verwalten");
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, Changed);

@@ -56,7 +56,7 @@
         <Button Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T 'Antworten neu laden'}">
           <PathIcon Data="{StaticResource IconSync}" Width="14" Height="14" />
         </Button>
-        <Button Content="{l:T 'Schliessen'}" Command="{Binding CloseCommand}" />
+        <Button Content="{l:T 'Schliessen'}" Command="{Binding CloseCommand}" IsCancel="True" />
       </StackPanel>
     </Grid>
 

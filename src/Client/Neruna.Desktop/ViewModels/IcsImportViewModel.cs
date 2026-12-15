@@ -9,7 +9,7 @@ namespace Neruna.Desktop.ViewModels;
 /// "Termine importieren": the events of an .ics file (a timetable, a school plan) copied into an own calendar – unlike
 /// a subscription, no calendar of its own and changeable like any event.
 /// </summary>
-internal sealed partial class IcsImportViewModel : ViewModelBase
+internal sealed partial class IcsImportViewModel : ViewModelBase, IWindowDialog
 {
     private readonly CalendarController _calendar;
     private readonly Infrastructure.IFileService _files;
@@ -144,6 +144,8 @@ internal sealed partial class IcsImportViewModel : ViewModelBase
     }
 
     private bool CanImport() => !IsBusy && SelectedCalendar is not null && _events.Count > 0;
+
+    public string WindowTitle => T("Termine importieren");
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, _imported);

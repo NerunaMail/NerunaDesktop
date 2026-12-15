@@ -105,13 +105,13 @@ internal sealed partial class MainWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (_mayClose || e.Cancel || DataContext is not MainWindowViewModel vm || vm.MailPage.UnsavedDrafts.Count == 0)
+        if (_mayClose || e.Cancel || DataContext is not MainWindowViewModel vm || (vm.MailPage.UnsavedDrafts.Count == 0 && vm.UnsavedEvents.Count == 0))
         {
             return;
         }
 
         e.Cancel = true;
-        if (await vm.PrepareCloseAsync(AskAsync))
+        if (await AskAboutEventsAsync(vm) && await vm.PrepareCloseAsync(AskAsync))
         {
             _mayClose = true;
             Close();
@@ -120,6 +120,22 @@ internal sealed partial class MainWindow : Window
         {
             _restartForUpdate = false;
         }
+    }
+
+    // Events still open in their windows with changes: quitting would lose them.
+    private async Task<bool> AskAboutEventsAsync(MainWindowViewModel vm)
+    {
+        foreach (var editor in vm.UnsavedEvents)
+        {
+            if (!await ChoiceDialog.ShowAsync(this, T("Neruna beenden"), F("Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?", string.IsNullOrWhiteSpace(editor.Title) ? T("(ohne Titel)") : editor.Title.Trim()),
+                    (T("Nicht speichern"), true, false), (T("Abbrechen"), false, true)))
+            {
+                vm.ActivateDialog(editor);
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task<CloseChoice> AskAsync(IReadOnlyList<string> titles)

@@ -13,7 +13,7 @@ namespace Neruna.Desktop.ViewModels;
 /// "Spezieller Kalender": birthdays from the contacts (with the reminder asked here) or the public holidays of a
 /// country and region. Both are computed by Neruna and stored like a subscription (an account with one calendar).
 /// </summary>
-internal sealed partial class SpecialCalendarViewModel : ViewModelBase
+internal sealed partial class SpecialCalendarViewModel : ViewModelBase, IWindowDialog
 {
     private readonly AccountSetupService _setup;
     private readonly IReadOnlyList<Account> _existing;
@@ -123,6 +123,8 @@ internal sealed partial class SpecialCalendarViewModel : ViewModelBase
     }
 
     private bool CanAdd() => !IsBusy && ((IsBirthdays && !HasBirthdays) || (IsHolidays && SelectedCountry is not null && (!HasRegions || SelectedRegion is not null)));
+
+    public string WindowTitle => T("Spezieller Kalender");
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, false);

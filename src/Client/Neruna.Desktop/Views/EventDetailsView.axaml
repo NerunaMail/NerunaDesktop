@@ -75,9 +75,9 @@
     </ScrollViewer>
 
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,20,0,0">
-      <Button Content="{l:T 'Schliessen'}" Command="{Binding CloseCommand}" IsCancel="True" />
+      <Button Content="{l:T 'Schliessen'}" Command="{Binding CloseCommand}" IsCancel="True" IsDefault="{Binding IsReadOnly}" />
       <Button Content="{l:T 'Nur diesen Termin bearbeiten'}" Command="{Binding EditOccurrenceCommand}" IsVisible="{Binding IsSeries}" />
-      <Button Classes="accent" Content="{l:T 'Serie bearbeiten'}" Command="{Binding EditSeriesCommand}" IsVisible="{Binding IsSeries}" />
+      <Button Classes="accent" Content="{l:T 'Serie bearbeiten'}" Command="{Binding EditSeriesCommand}" IsDefault="True" IsVisible="{Binding IsSeries}" />
       <Button Classes="accent" Content="{l:T 'Bearbeiten'}" Command="{Binding EditCommand}" IsVisible="{Binding IsSingle}" IsDefault="True" />
     </StackPanel>
   </StackPanel>

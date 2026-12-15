@@ -14,7 +14,7 @@ internal sealed record EventDetailsAttendee(string Name, string? Status);
 /// addresses clickable. "Bearbeiten" opens the editor – for an occurrence of a series the choice between this one and
 /// the whole series is offered right here.
 /// </summary>
-internal sealed partial class EventDetailsViewModel : ViewModelBase
+internal sealed partial class EventDetailsViewModel : ViewModelBase, IWindowDialog
 {
     private readonly Func<bool?, Task> _edit;
 
@@ -142,13 +142,24 @@ internal sealed partial class EventDetailsViewModel : ViewModelBase
     public bool IsSingle => !IsSeries && !IsReadOnly;
 
     [RelayCommand]
-    private Task Edit() => _edit(null);
+    private Task Edit() => EditAsync(null);
 
     [RelayCommand]
-    private Task EditOccurrence() => _edit(true);
+    private Task EditOccurrence() => EditAsync(true);
 
     [RelayCommand]
-    private Task EditSeries() => _edit(false);
+    private Task EditSeries() => EditAsync(false);
+
+    public string WindowTitle => Title;
+
+    IRelayCommand IWindowDialog.CancelCommand => CloseCommand;
+
+    // The editor opens over this window, which then goes.
+    private async Task EditAsync(bool? onlyThis)
+    {
+        await _edit(onlyThis);
+        Close();
+    }
 
     [RelayCommand]
     private void Close() => Finished?.Invoke(this, false);

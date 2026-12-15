@@ -246,6 +246,17 @@ Doppelklick in der Liste öffnet die Nachricht in einem eigenen Fenster (`Messag
 `ReadingPaneView` wie der Lesebereich) mit Antworten/Allen antworten/Weiterleiten/Löschen; Antworten daraus öffnen
 ebenfalls ein eigenes Fenster. Das Fenster lädt die Nachricht selbst und bleibt offen, wenn man in der Liste weitergeht.
 
+### Kalenderdialoge in eigenen Fenstern
+
+Termin (lesen und bearbeiten), Kalender verwalten, Drucken, Abonnieren, Importieren, spezielle Kalender und
+Terminumfragen öffnen in eigenen Fenstern (`MainWindowViewModel.OpenDialog`, `DialogWindow`), nicht modal und nicht dem
+Hauptfenster untergeordnet: E-Mails bleiben daneben bedienbar.
+
+- Mehrere neue Termine können gleichzeitig offen sein; derselbe Termin und die übrigen Dialoge höchstens einmal.
+- Enter = Schaltfläche mit `IsDefault`, Esc und das X des Fensters = `IsCancel` (`DialogKeys`), aus jedem Feld. Offene
+  Listen behalten beide Tasten; in mehrzeiligen Feldern ist Enter eine neue Zeile und Ctrl+Enter speichert.
+- Beim Beenden fragt Neruna nach Terminen mit ungespeicherten Änderungen (`UnsavedEvents`).
+
 ### Erinnerungen
 
 - Aus den Alarmen (VALARM) der Termine selbst (`ReminderService`): funktioniert auch für Termine aus dem Webmail

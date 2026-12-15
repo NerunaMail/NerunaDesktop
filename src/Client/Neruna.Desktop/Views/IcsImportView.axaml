@@ -38,8 +38,8 @@
     <Grid ColumnDefinitions="Auto,8,Auto,*,Auto,Auto" Margin="0,20,0,0">
       <ProgressBar IsIndeterminate="True" Width="80" MinWidth="0" Height="4" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
       <TextBlock Grid.Column="2" Classes="subtle" FontSize="12" Text="{Binding Progress}" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
-      <Button Grid.Column="4" Content="{l:T 'Schliessen'}" Command="{Binding CancelCommand}" Margin="0,0,8,0" />
-      <Button Grid.Column="5" Classes="accent" Content="{l:T 'Importieren'}" Command="{Binding ImportCommand}" />
+      <Button Grid.Column="4" Content="{l:T 'Schliessen'}" Command="{Binding CancelCommand}" IsCancel="True" Margin="0,0,8,0" />
+      <Button Grid.Column="5" Classes="accent" Content="{l:T 'Importieren'}" Command="{Binding ImportCommand}" IsDefault="True" />
     </Grid>
   </StackPanel>
 </UserControl>

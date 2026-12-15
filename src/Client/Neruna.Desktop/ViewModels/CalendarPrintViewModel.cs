@@ -32,7 +32,7 @@ internal sealed record PrintLayoutChoice(CalendarPrintLayout Layout, string Labe
 /// "Kalender drucken": layout, period, calendars and details on the left, a preview of the pages on the right; printed
 /// through a PDF in the system's viewer, or saved as PDF.
 /// </summary>
-internal sealed partial class CalendarPrintViewModel : ViewModelBase
+internal sealed partial class CalendarPrintViewModel : ViewModelBase, IWindowDialog
 {
     private readonly CalendarController _calendar;
     private readonly IFileService _files;
@@ -302,6 +302,8 @@ internal sealed partial class CalendarPrintViewModel : ViewModelBase
             Error = F("Speichern nicht möglich: {0}", ex.Message);
         }
     }
+
+    public string WindowTitle => T("Kalender drucken");
 
     [RelayCommand]
     private void Cancel() => Finished?.Invoke(this, EventArgs.Empty);

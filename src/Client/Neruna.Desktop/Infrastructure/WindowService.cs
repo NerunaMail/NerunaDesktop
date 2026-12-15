@@ -89,19 +89,26 @@ internal sealed class WindowService(UiLayout layout) : IWindowService
             window.Close();
         };
 
+        await ShowBesideAsync(window, owner);
+        return changed;
+    }
+
+    // Not modal: the mail it belongs to can still be read and copied from. Owned, so it stays in front of it.
+    private static async Task ShowBesideAsync(Window window, Window? owner)
+    {
+        DialogKeys.Attach(window);
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
         if (owner is not null)
         {
-            await window.ShowDialog(owner);
+            window.Show(owner);
         }
         else
         {
-            var closed = new TaskCompletionSource();
-            window.Closed += (_, _) => closed.TrySetResult();
             window.Show();
-            await closed.Task;
         }
 
-        return changed;
+        await closed.Task;
     }
 
     public async Task<bool> ShowContactEditorAsync(ContactEditorViewModel editor)
@@ -183,18 +190,7 @@ internal sealed class WindowService(UiLayout layout) : IWindowService
             window.Close();
         };
 
-        if (owner is not null)
-        {
-            await window.ShowDialog(owner);
-        }
-        else
-        {
-            var closed = new TaskCompletionSource();
-            window.Closed += (_, _) => closed.TrySetResult();
-            window.Show();
-            await closed.Task;
-        }
-
+        await ShowBesideAsync(window, owner);
         return saved;
     }
 

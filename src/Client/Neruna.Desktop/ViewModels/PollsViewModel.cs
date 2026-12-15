@@ -81,7 +81,7 @@ internal sealed record PollListItem(CloudPoll Poll, CloudConnection Connection, 
 /// copy its link, write the mail with it, and fix the date – then the event opens with everyone as attendees, and the
 /// poll is deleted in Neruna Cloud once the event is saved. With several organisations, the polls of all of them.
 /// </summary>
-internal sealed partial class PollsViewModel(SchedulingPolls polls) : ViewModelBase
+internal sealed partial class PollsViewModel(SchedulingPolls polls) : ViewModelBase, IWindowDialog
 {
     public event EventHandler? Closed;
 
@@ -388,6 +388,10 @@ internal sealed partial class PollsViewModel(SchedulingPolls polls) : ViewModelB
             Message = T("Löschen fehlgeschlagen: ") + ex.Message;
         }
     }
+
+    public string WindowTitle => T("Terminumfragen");
+
+    IRelayCommand IWindowDialog.CancelCommand => CloseCommand;
 
     [RelayCommand]
     private void Close() => Closed?.Invoke(this, EventArgs.Empty);

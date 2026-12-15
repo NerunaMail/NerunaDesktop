@@ -50,8 +50,11 @@ internal interface IFileService
 
 internal sealed class FileService : IFileService
 {
+    // The window in front (a dialog or mail window of its own), else the main window: the system's dialog opens over it.
     private static TopLevel? Window =>
-        (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime
+            ? lifetime.Windows.FirstOrDefault(w => w.IsActive) ?? lifetime.MainWindow
+            : null;
 
     public async Task<IReadOnlyList<string>> PickFilesAsync(string title)
     {
