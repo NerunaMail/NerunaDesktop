@@ -3178,5 +3178,11 @@
   "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "The event “{0}” is still open and not saved. Quit anyway?",
   "Teilnehmer einladen": "Invite attendees",
   "Online-Besprechung erstellen": "Create online meeting",
-  "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Repeat, show as, sensitivity, link and attachments"
+  "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Repeat, show as, sensitivity, link and attachments",
+  "Entwurf bearbeiten": "Edit draft",
+  "Wie im Entwurf": "As in the draft",
+  "Dieser Entwurf ist formatiert. Wenn Sie den Text hier ändern, geht die Formatierung verloren.": "This draft is formatted. If you change the text here, the formatting is lost.",
+  "Der geteilte Inhalt konnte nicht gelesen werden.": "The shared content could not be read.",
+  "Termine in der Farbe ihrer Kategorie": "Events in the colour of their category",
+  "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organiser: {0} – attendees can only be changed there."
 }

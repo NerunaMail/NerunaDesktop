@@ -230,6 +230,17 @@ public sealed partial class MessageContent
         return html.Append("</div>").ToString();
     }
 
+    /// <summary>
+    /// Plain text written on the phone, as one block: Enter is a new line and an empty line a gap, exactly as typed. With
+    /// a block per line (<see cref="PlainTextToHtml"/>) mail programs add their space between paragraphs after each one.
+    /// </summary>
+    public static string PlainTextToHtmlBlock(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').TrimEnd('\n').Split('\n');
+        return lines is [""] ? "<div><br></div>" : "<div>" + string.Join("<br>", lines.Select(LineToHtml)) + "</div>";
+    }
+
     private static string LineToHtml(string line)
     {
         var result = new StringBuilder();

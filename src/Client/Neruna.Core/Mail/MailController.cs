@@ -35,14 +35,18 @@ public sealed class MailController(
     /// <summary>One folder of a full sync is done – the UI can show it before the others (raised on the syncing thread).</summary>
     public event EventHandler<MailFolder>? FolderSynced;
 
-    public async Task<SyncReport> SyncAllAsync(CancellationToken cancellationToken = default)
+    public Task<SyncReport> SyncAllAsync(CancellationToken cancellationToken = default) => SyncAllAsync(1, cancellationToken);
+
+    /// <param name="parallelAccounts">How many accounts are synced at the same time: with more than one, a slow or
+    /// unreachable server does not keep the others waiting (the phone).</param>
+    public async Task<SyncReport> SyncAllAsync(int parallelAccounts, CancellationToken cancellationToken = default)
     {
         if (localDrafts is not null)
         {
             localDrafts.Prune([.. (await accounts.GetAccountsAsync(cancellationToken)).SelectMany(a => a.ConnectionsOf(ServiceKind.Mail)).Select(c => c.Id)]);
         }
 
-        return await SyncReport.ForEachConnectionAsync(accounts, ServiceKind.Mail, SyncConnectionAsync, logger, cancellationToken, activity);
+        return await SyncReport.ForEachConnectionAsync(accounts, ServiceKind.Mail, SyncConnectionAsync, logger, cancellationToken, activity, parallelAccounts);
     }
 
     public async Task SyncConnectionAsync(ServiceConnection connection, CancellationToken cancellationToken = default)

@@ -18,45 +18,72 @@ public sealed class SyncReport
     public IReadOnlyList<ServiceConnection> Skipped => _skipped;
 
     /// <summary>Runs <paramref name="sync"/> for every connection of <paramref name="kind"/> across all accounts.</summary>
+    /// <param name="parallel">How many connections at the same time; 1: one after the other, in the order of the accounts.</param>
     internal static async Task<SyncReport> ForEachConnectionAsync(
         IAccountStore accounts,
         ServiceKind kind,
         Func<ServiceConnection, CancellationToken, Task> sync,
         ILogger logger,
         CancellationToken cancellationToken,
-        SyncActivity? activity = null)
+        SyncActivity? activity = null,
+        int parallel = 1)
     {
         var report = new SyncReport();
-        foreach (var account in await accounts.GetAccountsAsync(cancellationToken))
+        var connections = (await accounts.GetAccountsAsync(cancellationToken))
+            .SelectMany(account => account.ConnectionsOf(kind).Select(connection => (account, connection))).ToList();
+        if (parallel <= 1)
         {
-            foreach (var connection in account.ConnectionsOf(kind))
+            foreach (var (account, connection) in connections)
             {
-                activity?.Started(account, connection);
-                try
-                {
-                    await sync(connection, cancellationToken);
-                    report.SucceededConnections++;
-                    activity?.Finished(connection, null);
-                }
-                catch (ProviderNotFoundException)
-                {
-                    report._skipped.Add(connection);
-                    activity?.Skipped(connection);
-                }
-                catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
-                {
-                    activity?.Finished(connection, ex);
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex, "{Kind} sync failed for connection {ConnectionId}", kind, connection.Id);
-                    report._failures.Add((connection, ex));
-                    activity?.Finished(connection, ex);
-                }
+                await report.RunAsync(account, connection, kind, sync, logger, activity, cancellationToken);
             }
+        }
+        else
+        {
+            await Parallel.ForEachAsync(connections, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = cancellationToken },
+                async (c, token) => await report.RunAsync(c.account, c.connection, kind, sync, logger, activity, token));
         }
 
         return report;
+    }
+
+    private async Task RunAsync(Account account, ServiceConnection connection, ServiceKind kind, Func<ServiceConnection, CancellationToken, Task> sync,
+        ILogger logger, SyncActivity? activity, CancellationToken cancellationToken)
+    {
+        activity?.Started(account, connection);
+        try
+        {
+            await sync(connection, cancellationToken);
+            lock (_failures)
+            {
+                SucceededConnections++;
+            }
+
+            activity?.Finished(connection, null);
+        }
+        catch (ProviderNotFoundException)
+        {
+            lock (_failures)
+            {
+                _skipped.Add(connection);
+            }
+
+            activity?.Skipped(connection);
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            activity?.Finished(connection, ex);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "{Kind} sync failed for connection {ConnectionId}", kind, connection.Id);
+            lock (_failures)
+            {
+                _failures.Add((connection, ex));
+            }
+
+            activity?.Finished(connection, ex);
+        }
     }
 }
