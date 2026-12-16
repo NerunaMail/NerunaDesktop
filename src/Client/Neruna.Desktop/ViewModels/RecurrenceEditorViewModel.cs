@@ -5,8 +5,8 @@ using static Neruna.Core.Localization.Texts;
 
 namespace Neruna.Desktop.ViewModels;
 
-/// <summary>Monthly or yearly: on the day of the month, or on the n-th (last) weekday.</summary>
-internal sealed record MonthlyChoice(int? Position, DayOfWeek Day, string Label)
+/// <summary>Monthly or yearly: on the day of the month, or on the n-th (last) weekday or working day.</summary>
+internal sealed record MonthlyChoice(int? Position, DayOfWeek Day, string Label, bool IsWorkday = false)
 {
     public override string ToString() => Label;
 }
@@ -21,11 +21,13 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
     private readonly Func<DateTime> _start;
     private readonly RecurrenceSpec? _read;
     private readonly DateTime? _readUntil;
+    private readonly DateTime _readStart;
 
     /// <param name="start">The date the series starts on (changes with the editor's start date).</param>
     public RecurrenceEditorViewModel(RecurrenceKind kind, RecurrenceSpec? spec, DateTime? until, Func<DateTime> start)
     {
         _start = start;
+        _readStart = start().Date;
         _read = spec;
         _readUntil = until;
         Options = kind == RecurrenceKind.Custom ? RecurrenceOption.All : [.. RecurrenceOption.All.Where(o => o.Kind != RecurrenceKind.Custom)];
@@ -46,7 +48,7 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
     public IReadOnlyList<RecurrenceOption> Options { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDetails), nameof(IsWeekly), nameof(HasMonthly), nameof(UnitText), nameof(IsCustom))]
+    [NotifyPropertyChangedFor(nameof(HasDetails), nameof(IsWeekly), nameof(HasMonthly), nameof(UnitText), nameof(IsCustom), nameof(FirstDate), nameof(FirstDateText))]
     public partial RecurrenceOption Selected { get; set; }
 
     partial void OnSelectedChanged(RecurrenceOption value)
@@ -91,7 +93,30 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
     public ObservableCollection<MonthlyChoice> MonthlyChoices { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirstDate), nameof(FirstDateText))]
     public partial MonthlyChoice? Monthly { get; set; }
+
+    /// <summary>
+    /// "Am ersten Werktag" chosen on another day: the first day of the series, where the editor moves its start to when
+    /// saving. Null: the start fits (or the series was read like this and not changed).
+    /// </summary>
+    public DateTime? FirstDate
+    {
+        get
+        {
+            if (!HasMonthly || Monthly is not { IsWorkday: true, Position: { } position })
+            {
+                return null;
+            }
+
+            var start = _start().Date;
+            var spec = new RecurrenceSpec(RecurrenceSpec.FrequencyOf(Selected.Kind)!.Value) { Position = position, Weekdays = RecurrenceSpec.Workdays };
+            var unchanged = start == _readStart && _read is { IsWorkday: true } read && read.Position == position && read.Frequency == spec.Frequency;
+            return !unchanged && spec.FirstWorkday(start) is { } first && first != start ? first : null;
+        }
+    }
+
+    public string? FirstDateText => FirstDate is { } first ? F("Erster Termin: {0}", first.ToString("D", System.Globalization.CultureInfo.CurrentCulture)) : null;
 
     /// <summary>0: no end, 1: on <see cref="EndDate"/>, 2: after <see cref="Count"/> times.</summary>
     [ObservableProperty]
@@ -116,7 +141,7 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
     private void RefreshMonthly(RecurrenceSpec? keep)
     {
         var start = _start().Date;
-        var previous = keep is { Position: { } p } && keep.Weekdays.Count > 0 ? (int?)p : Monthly?.Position;
+        var previous = Monthly;
         var yearly = Selected.Kind == RecurrenceKind.Yearly;
         MonthlyChoice Choice(int? position, DayOfWeek day) => new(position, day, RecurrenceSpec.OnDay(yearly, position, day, start));
         MonthlyChoices.Clear();
@@ -132,15 +157,32 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
             MonthlyChoices.Add(Choice(-1, start.DayOfWeek));
         }
 
+        // Whatever day the start is: saving moves it to the first one (FirstDate).
+        MonthlyChoice Workday(int position) => new(position, start.DayOfWeek, RecurrenceSpec.OnDay(yearly, position, start.DayOfWeek, start, workday: true), IsWorkday: true);
+        MonthlyChoices.Add(Workday(1));
+        MonthlyChoices.Add(Workday(-1));
+        if ((keep is { IsWorkday: true } ? keep.Position : previous is { IsWorkday: true } ? previous.Position : null) is { } workday)
+        {
+            if (workday is not (1 or -1))
+            {
+                MonthlyChoices.Add(Workday(workday));
+            }
+
+            Monthly = MonthlyChoices.First(c => c.IsWorkday && c.Position == workday);
+            OnPropertyChanged(nameof(FirstDate));
+            OnPropertyChanged(nameof(FirstDateText));
+            return;
+        }
+
         // A rule read from the server on another weekday than the start's stays choosable.
-        if (keep is { Position: { } kept } && keep.Weekdays.Count > 0 && MonthlyChoices.All(c => c.Position != kept || c.Day != keep.Weekdays[0]))
+        if (keep is { Position: { } kept } && keep.Weekdays.Count > 0 && MonthlyChoices.All(c => c.IsWorkday || c.Position != kept || c.Day != keep.Weekdays[0]))
         {
             MonthlyChoices.Add(Choice(kept, keep.Weekdays[0]));
         }
 
         Monthly = keep is { Position: { } k } && keep.Weekdays.Count > 0
-            ? MonthlyChoices.First(c => c.Position == k && c.Day == keep.Weekdays[0])
-            : MonthlyChoices.FirstOrDefault(c => c.Position == previous) ?? MonthlyChoices[0];
+            ? MonthlyChoices.First(c => !c.IsWorkday && c.Position == k && c.Day == keep.Weekdays[0])
+            : MonthlyChoices.FirstOrDefault(c => !c.IsWorkday && c.Position == previous?.Position) ?? MonthlyChoices[0];
     }
 
     /// <summary>What to save, or an error to show.</summary>
@@ -174,7 +216,7 @@ internal sealed partial class RecurrenceEditorViewModel : ObservableObject
         }
         else if (frequency is RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly && Monthly is { Position: { } position } choice)
         {
-            spec = spec with { Position = position, Weekdays = [choice.Day] };
+            spec = spec with { Position = position, Weekdays = choice.IsWorkday ? RecurrenceSpec.Workdays : [choice.Day] };
         }
 
         return (Selected.Kind, spec, until, null);

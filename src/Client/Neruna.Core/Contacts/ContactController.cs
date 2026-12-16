@@ -45,6 +45,10 @@ public sealed class ContactController(
     private IReadOnlyList<(byte[] Key, IReadOnlyList<string> Emails)>? _pgpKeys;
     private int _contactsVersion;
 
+    // Address books whose server refused a key (403) although they count as writable, e.g. a company-wide one: not asked
+    // again until Neruna starts anew. Otherwise every certificate was sent for every matching contact, twice an hour.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Connection, string Book), byte> _refusesKeys = new();
+
     private void ContactsChanged()
     {
         Interlocked.Increment(ref _contactsVersion);
@@ -419,10 +423,20 @@ public sealed class ContactController(
                     continue;
                 }
 
+                if (_refusesKeys.ContainsKey((entry.AddressBook.ConnectionId, entry.AddressBook.RemoteId)))
+                {
+                    continue;
+                }
+
                 var saved = await SaveCardAsync(entry.AddressBook, v => add(v ?? string.Empty, key), (entry.AddressBook, entry.RemoteId), cancellationToken);
 
                 // Only if the server kept it (a provider that cannot store keys drops the KEY).
                 stored |= read(saved.VCardData).Any(c => c.AsSpan().SequenceEqual(key));
+            }
+            catch (Exception ex) when (ex is IHttpStatusError { HttpStatus: System.Net.HttpStatusCode.Forbidden })
+            {
+                _refusesKeys.TryAdd((entry.AddressBook.ConnectionId, entry.AddressBook.RemoteId), 0);
+                logger.LogInformation("The address book {Book} takes no keys (403): not tried again until the next start", entry.AddressBook.RemoteId);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

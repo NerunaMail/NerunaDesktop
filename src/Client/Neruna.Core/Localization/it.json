@@ -3176,7 +3176,6 @@
   "Einstellungen → Daten → Suchindex": "Impostazioni → Dati → Indice di ricerca",
   "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "Il testo dei messaggi cifrati non viene cercato – attivarlo nelle impostazioni in Indice di ricerca",
   "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "L’appuntamento «{0}» è ancora aperto e non è stato salvato. Uscire comunque?",
-  "Teilnehmer einladen": "Invita partecipanti",
   "Online-Besprechung erstellen": "Crea riunione online",
   "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Ripetizione, mostra come, riservatezza, link e allegati",
   "Entwurf bearbeiten": "Modifica bozza",
@@ -3184,5 +3183,7 @@
   "Dieser Entwurf ist formatiert. Wenn Sie den Text hier ändern, geht die Formatierung verloren.": "Questa bozza è formattata. Se modifica il testo qui, la formattazione va persa.",
   "Der geteilte Inhalt konnte nicht gelesen werden.": "Impossibile leggere il contenuto condiviso.",
   "Termine in der Farbe ihrer Kategorie": "Eventi nel colore della loro categoria",
-  "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organizzatore: {0} – i partecipanti si possono modificare solo lì."
+  "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organizzatore: {0} – i partecipanti si possono modificare solo lì.",
+  "Werktag (Mo–Fr)": "giorno lavorativo (lun–ven)",
+  "Erster Termin: {0}": "Primo appuntamento: {0}"
 }

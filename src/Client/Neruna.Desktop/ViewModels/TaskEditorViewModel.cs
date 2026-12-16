@@ -252,6 +252,12 @@ internal sealed partial class TaskEditorViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
+        if (ShowRecurrence && Repeat.FirstDate is { } firstDay)
+        {
+            var later = firstDay - SeriesStart().Date;
+            (StartDate, DueDate) = (HasStart ? StartDate + later : StartDate, HasDue ? DueDate + later : DueDate);
+        }
+
         DateTime? due = HasDue && DueDate is { } date ? date.Date + (HasTime ? DueTime ?? TimeSpan.Zero : TimeSpan.Zero) : null;
         DateTime? start = ShowStart && HasStart && StartDate is { } first ? first.Date : null;
         if (start is { } s && due is { } d && s > d.Date)

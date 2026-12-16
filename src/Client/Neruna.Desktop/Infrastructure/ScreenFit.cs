@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform;
 
 namespace Neruna.Desktop.Infrastructure;
 
@@ -17,11 +18,28 @@ internal static class ScreenFit
     public static void Install() =>
         Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Fit(window));
 
+    /// <summary>
+    /// The screen the window is on; null if it is on none, or already closed: while Neruna quits, the main window is
+    /// gone before the notifications and dialogs that still ask for its screen.
+    /// </summary>
+    public static Screen? ScreenOf(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        try
+        {
+            return window.Screens.ScreenFromWindow(window);
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
+    }
+
     public static void Fit(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (window.WindowState != WindowState.Normal
-            || (window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary) is not { } screen)
+            || (ScreenOf(window) ?? window.Screens.Primary) is not { } screen)
         {
             return;
         }

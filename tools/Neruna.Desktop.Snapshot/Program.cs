@@ -2126,6 +2126,22 @@ internal static class Snapshots
             await SaveAsync(window, output, "account-edit-advanced.png");
             accountEdit.CancelCommand.Execute(null);
         }
+        // While Neruna quits, a notification still on screen asks for the screen of the main window already gone.
+        var gone = new Window { Width = 100, Height = 100 };
+        gone.Show();
+        gone.Close();
+        Dispatcher.UIThread.RunJobs();
+        string closed;
+        try
+        {
+            closed = gone.Screens.ScreenFromWindow(gone) is null ? "null" : "a screen";
+        }
+        catch (ObjectDisposedException)
+        {
+            closed = "disposed";
+        }
+
+        Console.WriteLine($"Closed window: Avalonia says {closed}, ScreenOf gives {(ScreenFit.ScreenOf(gone) is null ? "null" : "a screen")}");
         var notifications = services.GetRequiredService<NotificationService>();
         vm.SettingsPage.MailOptions.TestNotificationCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
@@ -2758,7 +2774,7 @@ internal static class Snapshots
         Console.WriteLine($"Closed: detached={vm.IsCalendarDetached}, main shows {vm.CurrentPage.GetType().Name}, remembered={await services.GetRequiredService<ISettingsStore>().GetAsync("calendar.detached")}");
     }
 
-    // "Teilnehmer einladen", "Online-Besprechung erstellen" and "Erweitert" clicked with the mouse in a new event.
+    // "Online-Besprechung erstellen" and "Erweitert" clicked with the mouse in a new event.
     private static async Task CheckEventButtonsAsync(MainWindowViewModel vm, Neruna.Core.Calendar.CalendarController calendars, IServiceProvider services,
         Neruna.Core.Calendar.CalendarInfo personal, Neruna.Core.Calendar.EventDraft meeting, Neruna.Core.Meetings.MeetingController meetings, string output)
     {
@@ -2786,7 +2802,7 @@ internal static class Snapshots
             Dispatcher.UIThread.RunJobs();
         }
 
-        // Opened and closed with the same button, which must not move (all three buttons in the row).
+        // Opened and closed with the same button, which must not move (both buttons in the row).
         Point Toggle() => window.GetVisualDescendants().OfType<Button>().First(b => b.GetVisualDescendants().OfType<TextBlock>()
             .Any(t => t.Text == Neruna.Core.Localization.Texts.T("Erweitert"))).TranslatePoint(default, window)!.Value;
         var before = Toggle();
@@ -2795,13 +2811,14 @@ internal static class Snapshots
         Console.WriteLine($"Erweitert: open={editor.ShowAdvanced}, button {before} -> {Toggle()}");
         editor.Repeat.Selected = editor.Repeat.Options[2];
         await SaveDialogAsync(editor, output, "event-advanced-repeat.png");
+        editor.Repeat.Selected = editor.Repeat.Options.First(o => o.Kind == Neruna.Core.Calendar.RecurrenceKind.Monthly);
+        editor.Repeat.Monthly = editor.Repeat.MonthlyChoices.First(c => c is { IsWorkday: true, Position: 1 });
+        await SaveDialogAsync(editor, output, "event-advanced-workday.png");
+        Console.WriteLine($"Workday: {string.Join(" | ", editor.Repeat.MonthlyChoices)}; {editor.Repeat.FirstDateText}");
         editor.Repeat.Selected = editor.Repeat.Options[0];
         await Click("Erweitert");
         Console.WriteLine($"Erweitert again: open={editor.ShowAdvanced}, button {Toggle()}");
 
-        await Click("Teilnehmer einladen");
-        var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
-        Console.WriteLine($"Invite clicked: shown={editor.ShowAttendees}, typing there={focused?.FindAncestorOfType<Neruna.Desktop.Controls.RecipientBox>() is not null}");
         await Click("Online-Besprechung erstellen");
         await SaveDialogAsync(editor, output, "event-meeting-menu.png");
         Console.WriteLine($"Meeting clicked with {editor.MeetingChoices.Count} services: created={editor.HasMeeting} (a menu asks which)");
@@ -2890,7 +2907,6 @@ internal static class Snapshots
                 var (editor, own) = await NewAsync();
                 // An end before the start: Enter reaches "Speichern" (it says so) without storing anything.
                 editor.EndDate = editor.StartDate!.Value.AddDays(-3);
-                editor.ShowAttendees = true;
                 await Task.Delay(50);
                 Dispatcher.UIThread.RunJobs();
                 var field = find(own);

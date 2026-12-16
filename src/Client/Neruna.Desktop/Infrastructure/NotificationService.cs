@@ -68,7 +68,7 @@ internal sealed class NotificationService
             return;
         }
 
-        var screen = (MainWindow is { } main ? screens.ScreenFromWindow(main) : null) ?? screens.Primary ?? screens.All.FirstOrDefault();
+        var screen = (MainWindow is { } main ? ScreenFit.ScreenOf(main) : null) ?? screens.Primary ?? screens.All.FirstOrDefault();
         if (screen is null)
         {
             return;

@@ -101,7 +101,7 @@ internal sealed class DialogWindow : Window
 
         void Fit()
         {
-            if (window.SizeToContent != SizeToContent.Height || window.WindowState != WindowState.Normal || window.Screens.ScreenFromWindow(window) is not { } screen)
+            if (window.SizeToContent != SizeToContent.Height || window.WindowState != WindowState.Normal || ScreenFit.ScreenOf(window) is not { } screen)
             {
                 return;
             }
@@ -129,7 +129,7 @@ internal sealed class DialogWindow : Window
     // Centred over the window it comes from, several open ones a little apart, always whole on the screen.
     private void Place(Window from, double expectedHeight)
     {
-        if (from.WindowState == WindowState.Minimized || (from.Screens.ScreenFromWindow(from) ?? from.Screens.Primary) is not { } screen)
+        if (from.WindowState == WindowState.Minimized || (ScreenFit.ScreenOf(from) ?? from.Screens.Primary) is not { } screen)
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             return;

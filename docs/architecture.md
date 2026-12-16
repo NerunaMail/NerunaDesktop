@@ -255,8 +255,8 @@ Hauptfenster untergeordnet: E-Mails bleiben daneben bedienbar.
 - Mehrere neue Termine können gleichzeitig offen sein; derselbe Termin und die übrigen Dialoge höchstens einmal.
 - Enter = Schaltfläche mit `IsDefault`, Esc und das X des Fensters = `IsCancel` (`DialogKeys`), aus jedem Feld. Offene
   Listen behalten beide Tasten; in mehrzeiligen Feldern ist Enter eine neue Zeile und Ctrl+Enter speichert.
-- Der Termin zeigt nur die üblichen Felder; «Teilnehmer einladen» und «Online-Besprechung erstellen» blenden ihren Teil
-  ein, «Erweitert» die seltenen Felder. Was dort gesetzt ist, steht zugeklappt als Zeile darunter (`AdvancedSummary`).
+- Der Termin zeigt nur die üblichen Felder samt Teilnehmern; «Online-Besprechung erstellen» blendet ihren Teil ein,
+  «Erweitert» die seltenen Felder (bei einer Serie gleich offen). Was dort gesetzt ist, steht zugeklappt als Zeile darunter (`AdvancedSummary`).
 - Beim Beenden fragt Neruna nach Terminen mit ungespeicherten Änderungen (`UnsavedEvents`).
 
 ### Erinnerungen

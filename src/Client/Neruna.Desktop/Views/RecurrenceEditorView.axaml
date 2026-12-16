@@ -43,6 +43,10 @@
       </ComboBox.ItemTemplate>
     </ComboBox>
 
+    <!-- "Am ersten Werktag" while the start is another day: where the series begins -->
+    <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="{Binding FirstDateText}"
+               IsVisible="{Binding FirstDateText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
     <Grid ColumnDefinitions="Auto,8,*" IsVisible="{Binding HasDetails}">
       <ComboBox ItemsSource="{Binding EndModes}" SelectedIndex="{Binding EndMode}" MinWidth="120" />
       <CalendarDatePicker Grid.Column="2" SelectedDate="{Binding EndDate}" HorizontalAlignment="Stretch" IsVisible="{Binding EndsOnDate}" />

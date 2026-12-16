@@ -1,7 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Neruna.Desktop.ViewModels;
 
 namespace Neruna.Desktop.Views;
@@ -20,20 +18,6 @@ internal sealed partial class EventEditorView : UserControl
         if (DataContext is EventEditorViewModel { IsReadOnly: false })
         {
             this.FindControl<TextBox>("TitleBox")?.Focus();
-        }
-    }
-
-    // The field in place of the button, ready to type in.
-    private void OnInvite(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is EventEditorViewModel editor)
-        {
-            editor.ShowAttendees = true;
-            Dispatcher.UIThread.Post(() =>
-            {
-                AttendeesBox.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()?.Focus();
-                AttendeesBox.BringIntoView();
-            }, DispatcherPriority.Loaded);
         }
     }
 

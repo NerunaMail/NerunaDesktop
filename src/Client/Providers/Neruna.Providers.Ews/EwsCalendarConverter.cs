@@ -389,7 +389,10 @@ internal static class EwsCalendarConverter
         var dayOfMonth = rule.ByMonthDay.FirstOrDefault() is var md and > 0 ? md : start.Day;
         var month = Months[(rule.ByMonth.FirstOrDefault() is var m and > 0 ? m : start.Month) - 1];
         var interval = X.Typ("Interval", Math.Max(1, rule.Interval));
-        var singleDay = rule.ByDay.Count == 1 ? days : Days[(int)start.DayOfWeek];
+        // One day, or a name for several: "Weekday" is Monday to Friday ("am ersten Werktag").
+        var singleDay = rule.ByDay.Count == 1 ? days
+            : rule.ByDay.Select(d => d.DayOfWeek).Order().SequenceEqual(RecurrenceSpec.Workdays) ? "Weekday"
+            : Days[(int)start.DayOfWeek];
         var pattern = rule.Frequency switch
         {
             FrequencyType.Daily => X.Typ("DailyRecurrence", interval),

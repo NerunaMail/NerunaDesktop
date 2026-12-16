@@ -93,6 +93,33 @@ public class AddressCollectorTests
         Assert.Same(await certificates.GetAllAsync(ct), await certificates.GetAllAsync(ct));
     }
 
+    [Fact]
+    public async Task An_address_book_that_refuses_a_key_is_asked_only_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new PersonalBookFactory();
+        await using var env = await TestEnvironment.CreateAsync(services => services.AddSingleton<IProviderFactory<IContactProvider>>(factory));
+        var personal = await env.AddAccountAsync(ServiceKind.Contacts, PersonalBookFactory.Id);
+        await env.Contacts.SyncConnectionAsync(personal, ct);
+        var book = (await env.Contacts.GetAddressBooksAsync(ct)).Single(b => b.ConnectionId == personal.Id);
+        foreach (var name in new[] { "Lea", "Lea privat" })
+        {
+            await env.Contacts.SaveContactAsync(book, ContactDraft.Empty with { GivenName = name, Emails = [new ContactField("lea@example.com")] }, cancellationToken: ct);
+        }
+
+        factory.Refuses = true;
+        factory.Saves = 0;
+        var der = TestPki.User("Lea Keller", "lea@example.com").Certificate.GetEncoded();
+        Assert.False(await env.Contacts.AddAsync(der, ["lea@example.com"], ct));
+        Assert.False(await env.Contacts.AddAsync(der, ["lea@example.com"], ct));
+        Assert.Equal(1, factory.Saves);
+    }
+
+    private sealed class ForbiddenException : Exception, Neruna.Core.IHttpStatusError
+    {
+        public System.Net.HttpStatusCode? HttpStatus => System.Net.HttpStatusCode.Forbidden;
+    }
+
     private sealed class PersonalBookFactory : IProviderFactory<IContactProvider>
     {
         public const string Id = "test-personal";
@@ -101,9 +128,13 @@ public class AddressCollectorTests
 
         public string DisplayName => "Persönlich";
 
-        public IContactProvider Create(ServiceConnection connection) => new Provider(connection.Id);
+        public bool Refuses { get; set; }
 
-        private sealed class Provider(Guid connectionId) : IContactProvider
+        public int Saves { get; set; }
+
+        public IContactProvider Create(ServiceConnection connection) => new Provider(this, connection.Id);
+
+        private sealed class Provider(PersonalBookFactory owner, Guid connectionId) : IContactProvider
         {
             public ContactProviderCapabilities Capabilities => ContactProviderCapabilities.Write;
 
@@ -115,8 +146,12 @@ public class AddressCollectorTests
             public Task<AddressBookSyncResult> SyncAddressBookAsync(AddressBookInfo addressBook, IReadOnlyDictionary<string, string?> knownVersions, CancellationToken cancellationToken = default) =>
                 Task.FromResult(new AddressBookSyncResult("s", false, [], []));
 
-            public Task<ContactObject> SaveAsync(AddressBookInfo addressBook, ContactObject contact, CancellationToken cancellationToken = default) =>
-                Task.FromResult(contact with { RemoteId = string.IsNullOrEmpty(contact.RemoteId) ? Guid.NewGuid().ToString("N") : contact.RemoteId });
+            public Task<ContactObject> SaveAsync(AddressBookInfo addressBook, ContactObject contact, CancellationToken cancellationToken = default)
+            {
+                owner.Saves++;
+                return owner.Refuses ? Task.FromException<ContactObject>(new ForbiddenException())
+                    : Task.FromResult(contact with { RemoteId = string.IsNullOrEmpty(contact.RemoteId) ? Guid.NewGuid().ToString("N") : contact.RemoteId });
+            }
 
             public Task DeleteAsync(AddressBookInfo addressBook, ContactObject contact, CancellationToken cancellationToken = default) => Task.CompletedTask;
 

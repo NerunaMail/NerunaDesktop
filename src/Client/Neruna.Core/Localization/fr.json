@@ -3176,7 +3176,6 @@
   "Einstellungen → Daten → Suchindex": "Paramètres → Données → Index de recherche",
   "Der Text verschlüsselter Nachrichten wird nicht durchsucht – in den Einstellungen unter Suchindex einschalten": "Le texte des messages chiffrés n'est pas recherché – l'activer dans les paramètres sous Index de recherche",
   "Der Termin «{0}» ist noch offen und nicht gespeichert. Trotzdem beenden?": "Le rendez-vous « {0} » est encore ouvert et n’est pas enregistré. Quitter quand même ?",
-  "Teilnehmer einladen": "Inviter des participants",
   "Online-Besprechung erstellen": "Créer une réunion en ligne",
   "Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge": "Répétition, afficher comme, confidentialité, lien et pièces jointes",
   "Entwurf bearbeiten": "Modifier le brouillon",
@@ -3184,5 +3183,7 @@
   "Dieser Entwurf ist formatiert. Wenn Sie den Text hier ändern, geht die Formatierung verloren.": "Ce brouillon est mis en forme. Si vous modifiez le texte ici, la mise en forme est perdue.",
   "Der geteilte Inhalt konnte nicht gelesen werden.": "Le contenu partagé n’a pas pu être lu.",
   "Termine in der Farbe ihrer Kategorie": "Événements dans la couleur de leur catégorie",
-  "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organisateur : {0} – les participants ne peuvent être modifiés que là."
+  "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organisateur : {0} – les participants ne peuvent être modifiés que là.",
+  "Werktag (Mo–Fr)": "jour ouvrable (lu–ve)",
+  "Erster Termin: {0}": "Premier rendez-vous : {0}"
 }

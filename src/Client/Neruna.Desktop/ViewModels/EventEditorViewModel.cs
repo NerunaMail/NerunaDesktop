@@ -151,7 +151,8 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
             .ToList();
         IsOrganizer = Organizer is null || string.Equals(Organizer, me, StringComparison.OrdinalIgnoreCase);
         Meeting = draft.Meeting;
-        ShowAttendees = _attendees.Count > 0 || !IsOrganizer;
+        // A series is opened for its repetition as often as not: no second click for it.
+        ShowAdvanced = IsSeries;
     }
 
     /// <summary>Online meetings (Einstellungen → Besprechungen); null in tests without them.</summary>
@@ -381,12 +382,8 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
     [ObservableProperty]
     public partial string AttendeesText { get; set; }
 
-    /// <summary>The attendees are shown: invited already, or "Teilnehmer einladen" was clicked.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanInvite))]
-    public partial bool ShowAttendees { get; set; }
-
-    public bool CanInvite => CanEditAttendees && !ShowAttendees;
+    /// <summary>The attendees' field: always, except for a read-only event without any.</summary>
+    public bool ShowAttendees => CanEditAttendees || _attendees.Count > 0 || !IsOrganizer;
 
     /// <summary>"Erweitert": repetition, show as, privacy, cancelled, link and attachments.</summary>
     [ObservableProperty]
@@ -614,6 +611,11 @@ internal sealed partial class EventEditorViewModel : ViewModelBase, IWindowDialo
         {
             Error = T("Bitte Kalender, Beginn und Ende angeben.");
             return;
+        }
+
+        if (Repeat.FirstDate is { } firstDay)
+        {
+            StartDate = firstDay; // the end follows (OnStartDateChanged)
         }
 
         var start = StartDate.Value.Date + (IsAllDay ? TimeSpan.Zero : StartTime ?? TimeSpan.FromHours(9));
