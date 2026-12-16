@@ -64,12 +64,8 @@ internal sealed partial class EventEditorView : UserControl
     {
         if (DataContext is EventEditorViewModel editor)
         {
+            // Not scrolled to what was opened: the button stays under the pointer, to close it again.
             editor.ShowAdvanced = !editor.ShowAdvanced;
-            if (editor.ShowAdvanced)
-            {
-                // Where the window cannot grow any further: scrolled to what was opened.
-                Dispatcher.UIThread.Post(() => Advanced.BringIntoView(), DispatcherPriority.Loaded);
-            }
         }
     }
 

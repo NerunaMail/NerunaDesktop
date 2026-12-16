@@ -1194,6 +1194,12 @@ internal static class Snapshots
         vm.CalendarPage.NavigatorMonthCount = 1;
         vm.CalendarPage.IsTimeGrid = true;
         await SaveAsync(window, output, "calendar-timegrid.png");
+        // Switched to dark while the calendar is open: the events are filled more strongly; back in light as before.
+        Appearance.Apply(ThemeMode.Dark, ColorScheme.Blue);
+        await Task.Delay(500);
+        await SaveAsync(window, output, "calendar-timegrid-dark.png");
+        Appearance.Apply(ThemeMode.Light, ColorScheme.Blue);
+        await Task.Delay(500);
         // The same invitation in two shown calendars: one block with a line per calendar; the setting shows both again.
         var merged = vm.CalendarPage.Days.SelectMany(d => d.Events).Where(e => e.Title == "Projektsitzung Webshop").ToList();
         Console.WriteLine($"Merged: {merged.Count} block(s), {merged.FirstOrDefault()?.CopiesText}, tooltip: {merged.FirstOrDefault()?.Tooltip.Replace('\n', '|')}");
@@ -2780,6 +2786,19 @@ internal static class Snapshots
             Dispatcher.UIThread.RunJobs();
         }
 
+        // Opened and closed with the same button, which must not move (all three buttons in the row).
+        Point Toggle() => window.GetVisualDescendants().OfType<Button>().First(b => b.GetVisualDescendants().OfType<TextBlock>()
+            .Any(t => t.Text == Neruna.Core.Localization.Texts.T("Erweitert"))).TranslatePoint(default, window)!.Value;
+        var before = Toggle();
+        await Click("Erweitert");
+        await SaveDialogAsync(editor, output, "event-advanced.png");
+        Console.WriteLine($"Erweitert: open={editor.ShowAdvanced}, button {before} -> {Toggle()}");
+        editor.Repeat.Selected = editor.Repeat.Options[2];
+        await SaveDialogAsync(editor, output, "event-advanced-repeat.png");
+        editor.Repeat.Selected = editor.Repeat.Options[0];
+        await Click("Erweitert");
+        Console.WriteLine($"Erweitert again: open={editor.ShowAdvanced}, button {Toggle()}");
+
         await Click("Teilnehmer einladen");
         var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
         Console.WriteLine($"Invite clicked: shown={editor.ShowAttendees}, typing there={focused?.FindAncestorOfType<Neruna.Desktop.Controls.RecipientBox>() is not null}");
@@ -2795,8 +2814,8 @@ internal static class Snapshots
         await Click("Erweitert");
         Console.WriteLine($"Erweitert clicked: open={editor.ShowAdvanced}");
         await SaveDialogAsync(editor, output, "event-everything.png");
-        await Click("Weniger anzeigen");
-        Console.WriteLine($"Weniger anzeigen clicked: open={editor.ShowAdvanced}");
+        await Click("Erweitert");
+        Console.WriteLine($"Erweitert clicked again: open={editor.ShowAdvanced}");
         CloseDialogs(vm);
     }
 

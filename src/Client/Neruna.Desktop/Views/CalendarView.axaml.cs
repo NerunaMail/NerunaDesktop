@@ -118,6 +118,8 @@ internal sealed partial class CalendarView : UserControl
         FocusAdorner = null;
         _nowTimer.Tick += (_, _) => (DataContext as CalendarViewModel)?.RefreshNow();
 
+        ActualThemeVariantChanged += (_, _) => _ = (DataContext as CalendarViewModel)?.RefreshColorsAsync();
+
         // Ctrl+F into "Termine suchen", Ctrl+N a new event: MainWindow, for every page.
         KeyDown += (_, e) =>
         {

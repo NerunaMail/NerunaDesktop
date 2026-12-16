@@ -1289,6 +1289,9 @@ internal sealed partial class CalendarViewModel(CalendarController calendar, Tas
         }
     }
 
+    /// <summary>Light or dark was switched: the events' fill is chosen for the ground it stands on.</summary>
+    public Task RefreshColorsAsync() => LoadWeekAsync();
+
     private async Task LoadWeekAsync(bool dataChanged = false)
     {
         var visible = Calendars.Where(IsShown).ToList();
@@ -1511,7 +1514,8 @@ internal sealed class CalendarEventItem(CalendarOccurrence occurrence, string co
     public IBrush Brush { get; } = Avalonia.Media.Brush.Parse(color);
 
     public IBrush Background { get; } = new SolidColorBrush(Avalonia.Media.Color.Parse(
-        backgroundFromCategory && CalendarCategoryService.Of(occurrence.Categories, categories ?? []) is [var only] ? only.Color : color), 0.14);
+        backgroundFromCategory && CalendarCategoryService.Of(occurrence.Categories, categories ?? []) is [var only] ? only.Color : color),
+        Infrastructure.MailPaper.IsDarkTheme ? 0.36 : 0.14); // on dark ground the light fill hardly showed its colour
 
     public string TimeText => Occurrence.IsAllDay
         ? T("Ganztägig")

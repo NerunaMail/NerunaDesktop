@@ -169,7 +169,8 @@
           </Border>
         </StackPanel>
 
-        <!-- The first two make room for what they add; "Erweitert" opens and closes the rare fields -->
+        <!-- The first two make room for what they add; "Erweitert" opens and closes the rare fields
+             and keeps its text, so that it stays where it was clicked -->
         <WrapPanel Margin="0,14,0,0" ItemSpacing="8" LineSpacing="8">
           <Button Click="OnInvite" IsVisible="{Binding CanInvite}">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -185,9 +186,8 @@
           </Button>
           <Button Click="OnToggleAdvanced" ToolTip.Tip="{l:T 'Wiederholung, Anzeigen als, Vertraulichkeit, Link und Anhänge'}">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="{l:T 'Erweitert'}" IsVisible="{Binding !ShowAdvanced}" />
+              <TextBlock Text="{l:T 'Erweitert'}" />
               <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10" IsVisible="{Binding !ShowAdvanced}" />
-              <TextBlock Text="{l:T 'Weniger anzeigen'}" IsVisible="{Binding ShowAdvanced}" />
               <PathIcon Data="{StaticResource IconChevronUp}" Width="10" Height="10" IsVisible="{Binding ShowAdvanced}" />
             </StackPanel>
           </Button>
@@ -196,13 +196,10 @@
         <!-- Closed, but something is set in there: said here, so nothing is hidden unnoticed -->
         <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding AdvancedSummary}" IsVisible="{Binding HasAdvancedSummary}" />
 
-        <StackPanel x:Name="Advanced" IsVisible="{Binding ShowAdvanced}" Margin="0,4,0,0">
-          <Grid ColumnDefinitions="*,12,*">
-            <Border IsEnabled="{Binding CanChangeSeries}" VerticalAlignment="Top">
-              <v:RecurrenceEditorView DataContext="{Binding Repeat}" />
-            </Border>
-            <StackPanel Grid.Column="2">
-              <!-- How the time shows to others (free/busy, Planungsansicht) -->
+        <StackPanel IsVisible="{Binding ShowAdvanced}" Margin="0,4,0,0">
+          <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+            <!-- How the time shows to others (free/busy, Planungsansicht) -->
+            <StackPanel>
               <TextBlock Classes="label" Text="{l:T 'Anzeigen als'}" />
               <ComboBox ItemsSource="{x:Static vm:ShowAsOption.All}" SelectedItem="{Binding ShowAs}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}">
                 <ComboBox.ItemTemplate>
@@ -214,10 +211,20 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
               <TextBlock Classes="label" Text="{l:T 'Vertraulichkeit'}" />
               <ComboBox ItemsSource="{x:Static vm:PrivacyOption.All}" SelectedItem="{Binding Privacy}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}"
                         ToolTip.Tip="{l:T 'Privat und vertraulich: Wer den Kalender mit Ihnen teilt, sieht nur, dass die Zeit belegt ist.'}" />
-              <CheckBox Content="{l:T 'Abgesagt'}" IsChecked="{Binding IsCancelled}" IsEnabled="{Binding CanEdit}" Margin="0,6,0,0"
+            </StackPanel>
+            <!-- In the last row: its details (weekdays, end) grow downwards without tearing the other fields apart -->
+            <Border Grid.Row="1" IsEnabled="{Binding CanChangeSeries}" VerticalAlignment="Top">
+              <v:RecurrenceEditorView DataContext="{Binding Repeat}" />
+            </Border>
+            <StackPanel Grid.Row="1" Grid.Column="2">
+              <!-- An empty label: level with the field on the left -->
+              <TextBlock Classes="label" Text=" " />
+              <CheckBox Content="{l:T 'Abgesagt'}" IsChecked="{Binding IsCancelled}" IsEnabled="{Binding CanEdit}"
                         ToolTip.Tip="{l:T 'Der Termin bleibt durchgestrichen im Kalender stehen.'}" />
             </StackPanel>
           </Grid>
