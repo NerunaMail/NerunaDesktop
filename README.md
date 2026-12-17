@@ -49,7 +49,8 @@ scripts/publish.sh win-x64      # → artifacts/neruna-win-x64.zip  (eine neruna
 scripts/publish.sh linux-x64    # ebenso osx-arm64, osx-x64, win-arm64
 ```
 
-Die Builds sind nicht signiert (Windows SmartScreen: «Weitere Informationen» → «Trotzdem ausführen»).
+Selbst gebaute Versionen sind nicht signiert (Windows SmartScreen: «Weitere Informationen» → «Trotzdem ausführen»). Die
+veröffentlichten Windows-Versionen signiert der Release-Build (`.github/workflows/release.yml`, Azure Artifact Signing).
 
 ### Testen gegen echte Server
 
