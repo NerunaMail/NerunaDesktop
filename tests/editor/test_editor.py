@@ -546,3 +546,59 @@ def test_ordinary_html_is_pasted_by_the_browser(page):
     page.wait_for_timeout(100)
     # Without dark colours the handler leaves the paste alone (a synthetic event inserts nothing by itself).
     assert "Fett" not in page.evaluate("document.getElementById('editor').innerHTML")
+
+
+@pytest.mark.parametrize("command,key,value,off,default", [
+    ("color", "color", "#c00000", "#000000", "#000000"),
+    ("highlight", "highlight", "#ffff00", "transparent", ""),
+])
+def test_a_colour_is_switched_on_and_off_at_the_caret(page, command, key, value, off, default):
+    page.keyboard.type("vor ")
+    page.evaluate(f"neruna.{command}('{value}')")
+    assert last_state(page)[key] == value  # before anything is typed: the button shows it
+    page.evaluate("neruna.focus()")
+    page.keyboard.type("farbig")
+    assert last_state(page)[key] == value
+    page.evaluate(f"neruna.{command}('{off}')")
+    assert last_state(page)[key] == default
+    page.keyboard.type("normal")
+    assert last_state(page)[key] == default
+    assert page.evaluate("document.getElementById('editor').textContent").replace("\u00a0", " ").replace("\u200b", "") == "vor farbignormal"
+    html = page.evaluate("neruna.getHtml()")
+    assert "\u200b" not in html and html.count("farbig") == 1
+    page.keyboard.press("ArrowLeft")
+    assert last_state(page)[key] == default
+    for _ in range(8):
+        page.keyboard.press("ArrowLeft")
+    assert last_state(page)[key] == value
+
+
+@pytest.mark.parametrize("command,key,value,off,default", [
+    ("color", "color", "#c00000", "#000000", "#000000"),
+    ("highlight", "highlight", "#ffff00", "transparent", ""),
+])
+def test_a_colour_is_switched_on_and_off_for_a_marked_word(page, command, key, value, off, default):
+    page.keyboard.type("eins zwei drei")
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    for _ in range(4):
+        page.keyboard.press("Shift+ArrowLeft")
+    page.evaluate(f"neruna.{command}('{value}')")
+    assert last_state(page)[key] == value
+    page.evaluate(f"neruna.{command}('{off}')")
+    assert last_state(page)[key] == default
+    assert page.evaluate("getSelection().toString()") == "zwei"
+
+
+def test_bold_then_italic_at_the_caret_survive_the_focus_going_to_the_toolbar_and_back(page):
+    page.keyboard.type("vor ")
+    for command in ["bold", "italic"]:
+        page.evaluate("document.getElementById('editor').blur()")
+        page.evaluate("neruna.focus()")
+        page.evaluate(f"neruna.exec('{command}')")
+    page.evaluate("document.getElementById('editor').blur()")
+    page.evaluate("neruna.focus()")
+    page.keyboard.type("nach")
+    state = last_state(page)
+    assert state["bold"] and state["italic"]
+    assert page.evaluate("document.getElementById('editor').textContent").replace("\u00a0", " ") == "vor nach"

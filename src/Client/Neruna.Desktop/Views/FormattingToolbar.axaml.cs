@@ -116,6 +116,16 @@ internal sealed partial class FormattingToolbar : UserControl
         MoreButton.IsVisible = level > (spell ? 0 : 1);
     }
 
+    // A list closed, also without a choice: on in the text – unless the click that closed it went elsewhere.
+    private void OnListClosed(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        if (sender is ComboBox { IsKeyboardFocusWithin: true } && DataContext is Editor.FormattingViewModel formatting)
+        {
+            MoreButton.Flyout?.Hide();
+            formatting.ReturnToText();
+        }
+    }, DispatcherPriority.Background);
+
     // In "⋯": a color, an action – applied, and the menu closes.
     private void OnMenuTextColorPicked(object? sender, RoutedEventArgs e)
     {

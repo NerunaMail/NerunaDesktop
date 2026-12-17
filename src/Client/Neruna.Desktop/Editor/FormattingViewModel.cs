@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Neruna.Desktop.Infrastructure;
@@ -29,6 +30,8 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
         "#FFFF00", "#00FF00", "#00FFFF", "#FF00FF", "#0000FF", "#FF0000", "#000080", "#008080",
         "#008000", "#800080", "#800000", "#808000", "#808080", "#C0C0C0", "#000000",
     ];
+
+    private const string DefaultTextColor = "#000000"; // a mail's text color (editor.html)
 
     private IHtmlEditor? _editor;
     private bool _applyingState;
@@ -82,10 +85,26 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
 
     /// <summary>Last color applied with the "A" button, shown as its underline (as in word processors).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTextColorOn))]
     public partial string LastTextColor { get; set; } = "#C00000";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHighlightOn))]
     public partial string LastHighlightColor { get; set; } = "#FFFF00";
+
+    // The colors at the caret; no highlight: empty.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTextColorOn))]
+    private partial string CurrentTextColor { get; set; } = DefaultTextColor;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHighlightOn))]
+    private partial string CurrentHighlight { get; set; } = string.Empty;
+
+    /// <summary>The text at the caret has the button's color: the button is shown pressed, a click goes back to black.</summary>
+    public bool IsTextColorOn => string.Equals(CurrentTextColor, LastTextColor, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsHighlightOn => string.Equals(CurrentHighlight, LastHighlightColor, StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     public partial string LinkUrl { get; set; } = string.Empty;
@@ -162,17 +181,42 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
 
     public Task RunAsync(string script) => _editor?.RunAsync(script) ?? Task.CompletedTask;
 
+    /// <summary>
+    /// A formatting from the toolbar: the keyboard goes back into the text first, so one can write on at the same place
+    /// (a color, font or "bold" at the caret holds for what is typed next). Posted: a palette or list that closes with
+    /// the click would otherwise take the focus back to its button.
+    /// </summary>
+    private Task ApplyAsync(string script) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        ReturnToText();
+        await RunAsync(script);
+    }, DispatcherPriority.Background);
+
+    /// <summary>The keyboard back into the text, the caret where it was.</summary>
+    public void ReturnToText() => _editor?.FocusEditor();
+
     public static string Js(string value) => JsonSerializer.Serialize(value);
 
     [RelayCommand]
-    private Task Format(string command) => RunAsync($"neruna.exec({Js(command)})");
+    private Task Format(string command) => ApplyAsync($"neruna.exec({Js(command)})");
 
     [RelayCommand]
     private Task ApplyTextColor(string color)
     {
-        LastTextColor = color;
-        return RunAsync($"neruna.color({Js(color)})");
+        if (color != DefaultTextColor) // black is "off": the button keeps its color
+        {
+            LastTextColor = color;
+        }
+
+        return ApplyAsync($"neruna.color({Js(color)})");
     }
+
+    /// <summary>The "A" button: its color on, or back to black.</summary>
+    [RelayCommand]
+    private Task ToggleTextColor() => ApplyTextColor(IsTextColorOn ? DefaultTextColor : LastTextColor);
+
+    [RelayCommand]
+    private Task ToggleHighlight() => ApplyHighlight(IsHighlightOn ? null : LastHighlightColor);
 
     [RelayCommand]
     private Task ApplyHighlight(string? color)
@@ -182,7 +226,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
             LastHighlightColor = color;
         }
 
-        return RunAsync($"neruna.highlight({Js(color ?? "transparent")})");
+        return ApplyAsync($"neruna.highlight({Js(color ?? "transparent")})");
     }
 
     /// <summary>Links the selected text; "neruna.org" gets its https:// by itself. The field is empty again afterwards.</summary>
@@ -196,7 +240,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
         }
 
         LinkUrl = string.Empty;
-        return RunAsync($"neruna.link({Js(url)})");
+        return ApplyAsync($"neruna.link({Js(url)})");
     }
 
     /// <summary>Embeds a picture (e.g. a logo) as data: URI; it is sent as embedded attachment.</summary>
@@ -258,7 +302,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
             }
         }
 
-        await RunAsync($"neruna.insertImage({Js($"data:{mimeType};base64,{Convert.ToBase64String(data)}")})");
+        await ApplyAsync($"neruna.insertImage({Js($"data:{mimeType};base64,{Convert.ToBase64String(data)}")})");
     }
 
     private enum ImageChoice
@@ -273,7 +317,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
         if (!_applyingState && value is { IsFont: true })
         {
             CurrentFontName = value.Name;
-            _ = RunAsync($"neruna.font({Js(value.Name)})");
+            _ = ApplyAsync($"neruna.font({Js(value.Name)})");
         }
     }
 
@@ -282,7 +326,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
         if (!_applyingState && value is { } size)
         {
             CurrentSizeText = size.ToString(CultureInfo.CurrentCulture);
-            _ = RunAsync($"neruna.size({size.ToString(CultureInfo.InvariantCulture)})");
+            _ = ApplyAsync($"neruna.size({size.ToString(CultureInfo.InvariantCulture)})");
         }
     }
 
@@ -301,6 +345,8 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
             IsChecklist = state.Checklist;
             CanUndo = state.CanUndo;
             CanRedo = state.CanRedo;
+            CurrentTextColor = state.Color;
+            CurrentHighlight = state.Highlight;
             SelectedFont = FontCatalog.Find(state.Font);
             CurrentFontName = state.Font;
             SelectedSize = FontCatalog.Sizes.Contains(state.Size) ? state.Size : null;

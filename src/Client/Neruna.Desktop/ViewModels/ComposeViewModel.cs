@@ -164,11 +164,21 @@ internal sealed partial class ComposeViewModel : ViewModelBase
 
     /// <summary>"Rückgängig" in the text (also Ctrl+Z in the editor itself); disabled with nothing to undo.</summary>
     [RelayCommand(CanExecute = nameof(CanUndo))]
-    private Task UndoAsync() => _editor?.UndoAsync(redo: false) ?? Task.CompletedTask;
+    private Task UndoAsync() => UndoInTextAsync(redo: false);
 
     /// <summary>"Wiederherstellen" (also Ctrl+Y in the editor itself).</summary>
     [RelayCommand(CanExecute = nameof(CanRedo))]
-    private Task RedoAsync() => _editor?.UndoAsync(redo: true) ?? Task.CompletedTask;
+    private Task RedoAsync() => UndoInTextAsync(redo: true);
+
+    // The button takes the focus: on in the text afterwards.
+    private async Task UndoInTextAsync(bool redo)
+    {
+        if (_editor is { } editor)
+        {
+            editor.FocusEditor();
+            await editor.UndoAsync(redo);
+        }
+    }
 
     private bool CanUndo() => Formatting.CanUndo;
 

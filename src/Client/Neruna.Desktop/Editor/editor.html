@@ -114,8 +114,94 @@
     try { return document.queryCommandEnabled(name); } catch (e) { return true; }
   }
 
+  // A format chosen at a caret has no text yet: it holds for what is typed next, until the caret goes elsewhere.
+  // Remembered here, because the engines do not tell the colour – and WebKit forgets all of it when the focus goes to
+  // the toolbar and back.
+  var TOGGLES = ["bold", "italic", "underline", "strikeThrough"];
+  var typing = null;
+
+  function typingAt(range) {
+    return !!typing && range.collapsed && range.startContainer === typing.node && range.startOffset === typing.offset;
+  }
+
+  function rememberTyping(command, value) {
+    var selection = window.getSelection();
+    var range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    var toggle = TOGGLES.indexOf(command) >= 0;
+    if (!range || !range.collapsed || (!toggle && command !== "foreColor" && command !== "hiliteColor")) { typing = null; return; }
+    if (!typingAt(range)) typing = { node: range.startContainer, offset: range.startOffset, formats: {} };
+    typing.formats[command] = toggle ? document.queryCommandState(command) : value;
+  }
+
+  // Back into the text where the caret (or the marked text) was, with the format chosen there: WebKit drops the
+  // selection when the text loses the focus and would start again at the top.
+  function focusText() {
+    var back = null;
+    if (document.activeElement !== editor) {
+      // Where the selection is still there (Chromium), it is the exact one: lastRange follows a moment after each change.
+      var kept = window.getSelection();
+      back = kept.rangeCount > 0 && editor.contains(kept.getRangeAt(0).commonAncestorContainer) ? kept.getRangeAt(0).cloneRange() : lastRange;
+    }
+    editor.focus();
+    if (back && editor.contains(back.commonAncestorContainer)) {
+      var selection = window.getSelection();
+      var now = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+      if (!now || now.compareBoundaryPoints(Range.START_TO_START, back) !== 0 || now.compareBoundaryPoints(Range.END_TO_END, back) !== 0) {
+        selection.removeAllRanges();
+        selection.addRange(back.cloneRange());
+      }
+    }
+    restoreTyping();
+  }
+
+  function restoreTyping() {
+    var selection = window.getSelection();
+    if (!typing || !selection || selection.rangeCount === 0 || !typingAt(selection.getRangeAt(0))) return;
+    document.execCommand("styleWithCSS", false, true);
+    Object.keys(typing.formats).forEach(function (command) {
+      var value = typing.formats[command];
+      if (TOGGLES.indexOf(command) < 0) document.execCommand(command, false, value);
+      else if (document.queryCommandState(command) !== value) document.execCommand(command, false, null);
+    });
+  }
+
+  // Something was typed: from now on the text itself carries the format. (WebKit reports a format at the caret as input too.)
+  editor.addEventListener("input", function (e) {
+    if (!/^format/.test(e.inputType || "")) typing = null;
+  });
+
+  function highlightAt(el) {
+    for (var node = el; node && node !== editor && editor.contains(node); node = node.parentNode) {
+      var paint = window.getComputedStyle(node).backgroundColor;
+      if (paint && paint !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(paint)) return toHex(paint);
+    }
+    return "";
+  }
+
+  // Text and highlight colour of the marked text (its first letter) or at the caret; highlight "" = none.
+  function currentColors() {
+    var el = selectionElement();
+    var selection = window.getSelection();
+    var range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    if (range && !range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE && range.startOffset === range.startContainer.length) {
+      // The engines put the start of a marked word at the end of the text before it.
+      var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      walker.currentNode = range.startContainer;
+      var next = walker.nextNode();
+      if (next && range.intersectsNode(next)) el = next.parentNode;
+    }
+    var colors = { color: toHex(window.getComputedStyle(el).color), highlight: highlightAt(el) };
+    if (range && typingAt(range)) {
+      var color = typing.formats.foreColor, background = typing.formats.hiliteColor;
+      if (color) colors.color = color.toLowerCase();
+      if (background) colors.highlight = background === "transparent" ? "" : background.toLowerCase();
+    }
+    return colors;
+  }
+
   function reportState() {
     var el = selectionElement();
+    var colors = currentColors();
     var style = window.getComputedStyle(el);
     var state = {
       type: "state",
@@ -128,7 +214,8 @@
       numberedList: document.queryCommandState("insertOrderedList"),
       font: firstFamily(style.fontFamily),
       size: Math.round(parseFloat(style.fontSize) * 0.75 * 2) / 2,
-      color: toHex(style.color),
+      color: colors.color,
+      highlight: colors.highlight,
       canUndo: commandEnabled("undo"),
       canRedo: commandEnabled("redo")
     };
@@ -146,7 +233,7 @@
 
   // Wraps the selection (or, at a caret, the text typed next) in a span with one inline style.
   function applyStyle(property, value) {
-    editor.focus();
+    focusText();
     var selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return;
     var range = selection.getRangeAt(0);
@@ -228,11 +315,25 @@
 
   function exec(command, value) {
     if (command === "checklist") { toggleChecklist(); return; }
-    editor.focus();
+    focusText();
     document.execCommand("styleWithCSS", false, true);
     document.execCommand(command, false, value === undefined ? null : value);
+    rememberTyping(command, value);
     scheduleState();
     post({ type: "changed" });
+  }
+
+  // "Keine Farbe" at a caret in highlighted text: the engines would go on highlighting (the background is that of the
+  // surrounding element). An invisible character (cleanHtml drops it) gets no colour instead and takes what is typed next.
+  function endHighlight() {
+    focusText();
+    var selection = window.getSelection();
+    var range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    if (!range || !range.collapsed || !highlightAt(selectionElement())) { exec("hiliteColor", "transparent"); return; }
+    document.execCommand("insertText", false, "\u200B");
+    selection.modify("extend", "backward", "character");
+    exec("hiliteColor", "transparent");
+    selection.collapseToEnd();
   }
 
   function cleanHtml() {
@@ -959,7 +1060,7 @@
     font: function (family) { exec("fontName", family); },
     size: function (pt) { applyStyle("font-size", pt + "pt"); },
     color: function (hex) { exec("foreColor", hex); },
-    highlight: function (hex) { exec("hiliteColor", hex); },
+    highlight: function (hex) { if (hex === "transparent") endHighlight(); else exec("hiliteColor", hex); },
     link: function (url) { exec("createLink", url); },
     /** Inserts an image (data: URI) at the caret, e.g. a logo for a signature. */
     insertImage: function (url) { exec("insertImage", url); },
@@ -1056,7 +1157,7 @@
     },
     /** Focus into the text; without a caret there yet (a fresh reply) at the very start, above signature and quote. */
     focus: function () {
-      editor.focus();
+      focusText();
       var selection = window.getSelection();
       if (!selection.rangeCount || !editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
         var range = document.createRange();

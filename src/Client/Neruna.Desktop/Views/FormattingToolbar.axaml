@@ -29,6 +29,12 @@
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
     </Style>
+    <!-- The button's color is the one at the caret: shown pressed, the next click switches it off. The color itself stays
+         visible, hence not the full accent of the other buttons. -->
+    <Style Selector="SplitButton.fmt.on /template/ Button#PART_PrimaryButton">
+      <Setter Property="Background" Value="{DynamicResource TodayBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
     <Style Selector="Border.group-separator">
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="22" />
@@ -74,7 +80,7 @@
   <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,1,1,0" CornerRadius="4,4,0,0" Padding="6,4">
     <StackPanel x:Name="Bar" Orientation="Horizontal" HorizontalAlignment="Left">
       <ComboBox x:Name="FontBox" ItemsSource="{x:Static ed:FontCatalog.Fonts}" SelectedItem="{Binding SelectedFont}" PlaceholderText="{Binding CurrentFontName}"
-                Width="170" MaxDropDownHeight="440" ToolTip.Tip="{l:T 'Schriftart'}" AutomationProperties.Name="{l:T 'Schriftart'}" Margin="0,0,4,0">
+                Width="170" MaxDropDownHeight="440" DropDownClosed="OnListClosed" ToolTip.Tip="{l:T 'Schriftart'}" AutomationProperties.Name="{l:T 'Schriftart'}" Margin="0,0,4,0">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="ed:FontChoice">
             <Panel>
@@ -86,7 +92,7 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
       <ComboBox ItemsSource="{x:Static ed:FontCatalog.Sizes}" SelectedItem="{Binding SelectedSize}" PlaceholderText="{Binding CurrentSizeText}"
-                Width="84" MaxDropDownHeight="360" ToolTip.Tip="{l:T 'Schriftgrösse'}" AutomationProperties.Name="{l:T 'Schriftgrösse'}">
+                Width="84" MaxDropDownHeight="360" DropDownClosed="OnListClosed" ToolTip.Tip="{l:T 'Schriftgrösse'}" AutomationProperties.Name="{l:T 'Schriftgrösse'}">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="x:Double">
             <TextBlock Text="{Binding StringFormat='{}{0} pt'}" />
@@ -112,7 +118,7 @@
       <StackPanel x:Name="ColorGroup" Orientation="Horizontal">
         <Border Classes="group-separator" />
         <!-- Text color: click applies the last color, the arrow opens the palette -->
-        <SplitButton x:Name="TextColorButton" Classes="fmt" Command="{Binding ApplyTextColorCommand}" CommandParameter="{Binding LastTextColor}" ToolTip.Tip="{l:T 'Schriftfarbe'}"
+        <SplitButton x:Name="TextColorButton" Classes="fmt" Classes.on="{Binding IsTextColorOn}" Command="{Binding ToggleTextColorCommand}" ToolTip.Tip="{l:T 'Schriftfarbe'}"
                      AutomationProperties.Name="{l:T 'Schriftfarbe'}" Padding="6,0">
           <StackPanel Spacing="1">
             <TextBlock Text="A" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" />
@@ -139,7 +145,7 @@
           </SplitButton.Flyout>
         </SplitButton>
       </StackPanel>
-      <SplitButton x:Name="HighlightButton" Classes="fmt" Command="{Binding ApplyHighlightCommand}" CommandParameter="{Binding LastHighlightColor}" ToolTip.Tip="{l:T 'Texthervorhebungsfarbe'}"
+      <SplitButton x:Name="HighlightButton" Classes="fmt" Classes.on="{Binding IsHighlightOn}" Command="{Binding ToggleHighlightCommand}" ToolTip.Tip="{l:T 'Texthervorhebungsfarbe'}"
                    AutomationProperties.Name="{l:T 'Texthervorhebungsfarbe'}" Padding="6,0">
         <StackPanel Spacing="1">
           <TextBlock Text="{l:T 'ab'}" FontSize="14" HorizontalAlignment="Center" />
@@ -239,7 +245,7 @@
             <StackPanel Width="260" KeyDown="OnMoreKeyDown">
               <TextBlock x:Name="FontSection" Classes="section" Text="{l:T 'Schrift und Farben'}" />
               <ComboBox x:Name="MenuFontBox" ItemsSource="{x:Static ed:FontCatalog.Fonts}" SelectedItem="{Binding SelectedFont}" PlaceholderText="{Binding CurrentFontName}"
-                        HorizontalAlignment="Stretch" MaxDropDownHeight="440" AutomationProperties.Name="{l:T 'Schriftart'}" Margin="0,2">
+                        HorizontalAlignment="Stretch" MaxDropDownHeight="440" DropDownClosed="OnListClosed" AutomationProperties.Name="{l:T 'Schriftart'}" Margin="0,2">
                 <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="ed:FontChoice">
             <Panel>
@@ -250,7 +256,7 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
               </ComboBox>
-              <ToggleButton x:Name="MenuStrike" Classes="item" IsChecked="{Binding IsStrikethrough, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="strikeThrough">
+              <ToggleButton x:Name="MenuStrike" Classes="item" Click="OnMenuItemClick" IsChecked="{Binding IsStrikethrough, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="strikeThrough">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="{l:T 'abc'}" TextDecorations="Strikethrough" Margin="0,0,8,0" />
                   <TextBlock Text="{l:T 'Durchgestrichen'}" />
@@ -296,33 +302,33 @@
 
               <TextBlock x:Name="ParagraphSection" Classes="section" Text="{l:T 'Absatz und Listen'}" />
               <StackPanel x:Name="MenuLists" Orientation="Horizontal">
-                <ToggleButton Classes="fmt" IsChecked="{Binding IsBulletList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertUnorderedList" ToolTip.Tip="{l:T 'Aufzählungszeichen'}" AutomationProperties.Name="{l:T 'Aufzählungszeichen'}">
+                <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsBulletList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertUnorderedList" ToolTip.Tip="{l:T 'Aufzählungszeichen'}" AutomationProperties.Name="{l:T 'Aufzählungszeichen'}">
                   <PathIcon Data="{StaticResource IconBullets}" />
                 </ToggleButton>
-                <ToggleButton Classes="fmt" IsChecked="{Binding IsNumberedList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertOrderedList" ToolTip.Tip="{l:T 'Nummerierung'}" AutomationProperties.Name="{l:T 'Nummerierung'}">
+                <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsNumberedList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertOrderedList" ToolTip.Tip="{l:T 'Nummerierung'}" AutomationProperties.Name="{l:T 'Nummerierung'}">
                   <PathIcon Data="{StaticResource IconNumbering}" />
                 </ToggleButton>
-                <ToggleButton Classes="fmt" IsChecked="{Binding IsChecklist, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="checklist" IsVisible="{Binding ShowChecklist}"
+                <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsChecklist, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="checklist" IsVisible="{Binding ShowChecklist}"
                               ToolTip.Tip="{l:T 'Checkliste'}" AutomationProperties.Name="{l:T 'Checkliste'}">
                   <PathIcon Data="{StaticResource IconTasks}" />
                 </ToggleButton>
               </StackPanel>
               <StackPanel x:Name="MenuIndent" Orientation="Horizontal">
-                <Button Classes="fmt" Command="{Binding FormatCommand}" CommandParameter="outdent" ToolTip.Tip="{l:T 'Einzug verkleinern (Shift+Tab)'}" AutomationProperties.Name="{l:T 'Einzug verkleinern'}">
+                <Button Classes="fmt" Click="OnMenuItemClick" Command="{Binding FormatCommand}" CommandParameter="outdent" ToolTip.Tip="{l:T 'Einzug verkleinern (Shift+Tab)'}" AutomationProperties.Name="{l:T 'Einzug verkleinern'}">
                   <PathIcon Data="{StaticResource IconOutdent}" />
                 </Button>
-                <Button Classes="fmt" Command="{Binding FormatCommand}" CommandParameter="indent" ToolTip.Tip="{l:T 'Einzug vergrössern'}" AutomationProperties.Name="{l:T 'Einzug vergrössern'}">
+                <Button Classes="fmt" Click="OnMenuItemClick" Command="{Binding FormatCommand}" CommandParameter="indent" ToolTip.Tip="{l:T 'Einzug vergrössern'}" AutomationProperties.Name="{l:T 'Einzug vergrössern'}">
                   <PathIcon Data="{StaticResource IconIndent}" />
                 </Button>
               </StackPanel>
               <StackPanel x:Name="MenuAlign" Orientation="Horizontal">
-                <Button Classes="fmt" Command="{Binding FormatCommand}" CommandParameter="justifyLeft" ToolTip.Tip="{l:T 'Linksbündig'}" AutomationProperties.Name="{l:T 'Linksbündig'}">
+                <Button Classes="fmt" Click="OnMenuItemClick" Command="{Binding FormatCommand}" CommandParameter="justifyLeft" ToolTip.Tip="{l:T 'Linksbündig'}" AutomationProperties.Name="{l:T 'Linksbündig'}">
                   <PathIcon Data="{StaticResource IconAlignLeft}" />
                 </Button>
-                <Button Classes="fmt" Command="{Binding FormatCommand}" CommandParameter="justifyCenter" ToolTip.Tip="{l:T 'Zentriert'}" AutomationProperties.Name="{l:T 'Zentriert'}">
+                <Button Classes="fmt" Click="OnMenuItemClick" Command="{Binding FormatCommand}" CommandParameter="justifyCenter" ToolTip.Tip="{l:T 'Zentriert'}" AutomationProperties.Name="{l:T 'Zentriert'}">
                   <PathIcon Data="{StaticResource IconAlignCenter}" />
                 </Button>
-                <Button Classes="fmt" Command="{Binding FormatCommand}" CommandParameter="justifyRight" ToolTip.Tip="{l:T 'Rechtsbündig'}" AutomationProperties.Name="{l:T 'Rechtsbündig'}">
+                <Button Classes="fmt" Click="OnMenuItemClick" Command="{Binding FormatCommand}" CommandParameter="justifyRight" ToolTip.Tip="{l:T 'Rechtsbündig'}" AutomationProperties.Name="{l:T 'Rechtsbündig'}">
                   <PathIcon Data="{StaticResource IconAlignRight}" />
                 </Button>
               </StackPanel>
