@@ -3188,5 +3188,17 @@
   "Erster Termin: {0}": "First event: {0}",
   "Antworten und Weiterleiten": "Replies and forwards",
   "Ein": "On",
-  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Left unchanged, the signature is sent with its logo and formatting – changed, as plain text."
+  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Left unchanged, the signature is sent with its logo and formatting – changed, as plain text.",
+  "Nur auf dem Telefon": "Only on the phone",
+  "Kalender des Telefons": "Phone calendars",
+  "Diese Serie lässt sich nur in der Kalender-App des Telefons ändern.": "This series can only be changed in the phone's calendar app.",
+  "Auf dem Telefon lassen sich nur Termine speichern, keine Aufgaben.": "Only events can be saved on the phone, not tasks.",
+  "Der Kalender des Telefons hat den Termin nicht angenommen.": "The phone's calendar did not accept the event.",
+  "Neruna darf nicht auf den Kalender des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna is not allowed to access the phone's calendar. You can grant the permission in the phone's settings under Apps → Neruna.",
+  "{0} verweist auf einen anderen Server: {1}. Die Adresse ist jetzt eingetragen – wenn Sie diesen Server kennen, tippen Sie nochmals auf «Weiter».": "{0} points to another server: {1}. The address is now filled in – if you know this server, tap “Continue” again.",
+  "Bei Konten mit Zwei-Faktor-Anmeldung braucht es meist ein App-Passwort des Anbieters.": "Accounts with two-factor sign-in usually need an app password from the provider.",
+  "Wirklich entfernen? Termine und Kontakte bleiben auf dem Server.": "Really remove? Events and contacts stay on the server.",
+  "Ohne Zugriff auf den Kalender kann Neruna die Kalender des Telefons nicht anzeigen.": "Without access to the calendar, Neruna cannot show the phone's calendars.",
+  "Kalender des Telefons in Neruna anzeigen": "Show the phone's calendars in Neruna",
+  "Kalender, die Ihr Telefon schon hat – von seinen Konten oder von einer anderen Synchronisations-App. Termine lassen sich auch in Neruna ändern; den Abgleich mit dem Server macht weiterhin die App, die ihn bisher macht, und die Erinnerungen kommen vom Kalender des Telefons.": "Calendars your phone already has – from its accounts or from another sync app. Events can be changed in Neruna too; the app that syncs them with the server now keeps doing so, and reminders come from the phone's calendar."
 }

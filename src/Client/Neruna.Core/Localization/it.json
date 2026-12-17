@@ -3188,5 +3188,17 @@
   "Erster Termin: {0}": "Primo appuntamento: {0}",
   "Antworten und Weiterleiten": "Risposte e inoltri",
   "Ein": "Attivo",
-  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Se non viene modificata, la firma viene inviata con logo e formattazione – modificata, come testo semplice."
+  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Se non viene modificata, la firma viene inviata con logo e formattazione – modificata, come testo semplice.",
+  "Nur auf dem Telefon": "Solo sul telefono",
+  "Kalender des Telefons": "Calendari del telefono",
+  "Diese Serie lässt sich nur in der Kalender-App des Telefons ändern.": "Questa serie può essere modificata solo nell'app Calendario del telefono.",
+  "Auf dem Telefon lassen sich nur Termine speichern, keine Aufgaben.": "Sul telefono si possono salvare solo appuntamenti, non attività.",
+  "Der Kalender des Telefons hat den Termin nicht angenommen.": "Il calendario del telefono non ha accettato l'appuntamento.",
+  "Neruna darf nicht auf den Kalender des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna non può accedere al calendario del telefono. L'autorizzazione si può concedere nelle impostazioni del telefono in App → Neruna.",
+  "{0} verweist auf einen anderen Server: {1}. Die Adresse ist jetzt eingetragen – wenn Sie diesen Server kennen, tippen Sie nochmals auf «Weiter».": "{0} rimanda a un altro server: {1}. L'indirizzo è ora inserito – se conosce questo server, tocchi di nuovo «Continua».",
+  "Bei Konten mit Zwei-Faktor-Anmeldung braucht es meist ein App-Passwort des Anbieters.": "Gli account con autenticazione a due fattori richiedono di solito una password per le app del fornitore.",
+  "Wirklich entfernen? Termine und Kontakte bleiben auf dem Server.": "Rimuovere davvero? Appuntamenti e contatti restano sul server.",
+  "Ohne Zugriff auf den Kalender kann Neruna die Kalender des Telefons nicht anzeigen.": "Senza accesso al calendario, Neruna non può mostrare i calendari del telefono.",
+  "Kalender des Telefons in Neruna anzeigen": "Mostrare i calendari del telefono in Neruna",
+  "Kalender, die Ihr Telefon schon hat – von seinen Konten oder von einer anderen Synchronisations-App. Termine lassen sich auch in Neruna ändern; den Abgleich mit dem Server macht weiterhin die App, die ihn bisher macht, und die Erinnerungen kommen vom Kalender des Telefons.": "Calendari già presenti sul telefono – dei suoi account o di un'altra app di sincronizzazione. Gli appuntamenti si possono modificare anche in Neruna; la sincronizzazione con il server resta compito dell'app che la esegue finora, e i promemoria arrivano dal calendario del telefono."
 }

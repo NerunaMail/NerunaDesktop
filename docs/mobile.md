@@ -76,6 +76,10 @@ umgekehrt), z. B. für Anrufer-Erkennung und Erinnerungen des Systems.
   Sprache: In Kotlin der übliche Weg mit vielen Beispielen; .NET für Android bindet dieselben APIs vollständig
   (`Android.Provider.CalendarContract`, `ContactsContract`, `AbstractThreadedSyncAdapter`) – machbar, aber wenig
   Vorlagen.
+- **Android, umgekehrt:** Kalender, die das Telefon schon hat (seine Konten, andere Synchronisations-Apps), lassen sich
+  in Neruna anzeigen und bearbeiten – ein eigener Kalender-Provider der App, der `CalendarContract` wie eine
+  Kalender-App liest und schreibt. Den Abgleich mit dem Server macht weiterhin die App, der der Kalender gehört; auch
+  die Erinnerungen kommen von dort. Nerunas eigene Systemkalender sind ausgenommen (sonst doppelt).
 - **iOS:** begrenzt, unabhängig von der Sprache. Apps können keine eigene Kalender- oder Kontaktquelle als Konto im
   System anlegen (es gibt keinen Sync-Adapter wie unter Android). Möglich ist nur:
   - Termine und Kontakte über EventKit bzw. Contacts in einen *lokalen* Kalender bzw. in die Kontakte des Geräts

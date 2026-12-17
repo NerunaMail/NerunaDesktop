@@ -3188,5 +3188,17 @@
   "Erster Termin: {0}": "Premier rendez-vous : {0}",
   "Antworten und Weiterleiten": "Réponses et transferts",
   "Ein": "Activé",
-  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Laissée telle quelle, la signature est envoyée avec son logo et sa mise en forme – modifiée, en texte simple."
+  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Laissée telle quelle, la signature est envoyée avec son logo et sa mise en forme – modifiée, en texte simple.",
+  "Nur auf dem Telefon": "Uniquement sur le téléphone",
+  "Kalender des Telefons": "Calendriers du téléphone",
+  "Diese Serie lässt sich nur in der Kalender-App des Telefons ändern.": "Cette série ne peut être modifiée que dans l'application Calendrier du téléphone.",
+  "Auf dem Telefon lassen sich nur Termine speichern, keine Aufgaben.": "Seuls des rendez-vous peuvent être enregistrés sur le téléphone, pas des tâches.",
+  "Der Kalender des Telefons hat den Termin nicht angenommen.": "Le calendrier du téléphone n'a pas accepté le rendez-vous.",
+  "Neruna darf nicht auf den Kalender des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna n'a pas accès au calendrier du téléphone. L'autorisation peut être accordée dans les réglages du téléphone sous Applications → Neruna.",
+  "{0} verweist auf einen anderen Server: {1}. Die Adresse ist jetzt eingetragen – wenn Sie diesen Server kennen, tippen Sie nochmals auf «Weiter».": "{0} renvoie vers un autre serveur : {1}. L'adresse est maintenant saisie – si vous connaissez ce serveur, touchez à nouveau « Continuer ».",
+  "Bei Konten mit Zwei-Faktor-Anmeldung braucht es meist ein App-Passwort des Anbieters.": "Les comptes avec authentification à deux facteurs nécessitent en général un mot de passe d'application du fournisseur.",
+  "Wirklich entfernen? Termine und Kontakte bleiben auf dem Server.": "Vraiment supprimer ? Les rendez-vous et les contacts restent sur le serveur.",
+  "Ohne Zugriff auf den Kalender kann Neruna die Kalender des Telefons nicht anzeigen.": "Sans accès au calendrier, Neruna ne peut pas afficher les calendriers du téléphone.",
+  "Kalender des Telefons in Neruna anzeigen": "Afficher les calendriers du téléphone dans Neruna",
+  "Kalender, die Ihr Telefon schon hat – von seinen Konten oder von einer anderen Synchronisations-App. Termine lassen sich auch in Neruna ändern; den Abgleich mit dem Server macht weiterhin die App, die ihn bisher macht, und die Erinnerungen kommen vom Kalender des Telefons.": "Calendriers déjà présents sur votre téléphone – de ses comptes ou d'une autre application de synchronisation. Les rendez-vous peuvent aussi être modifiés dans Neruna ; l'application qui les synchronise avec le serveur continue de le faire, et les rappels viennent du calendrier du téléphone."
 }
