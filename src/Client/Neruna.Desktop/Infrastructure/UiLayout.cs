@@ -120,6 +120,63 @@ internal sealed class UiLayout(ISettingsStore settings)
         window.Closing += (_, _) => Flush();
     }
 
+    /// <summary>
+    /// Remembers the size of a window that is as high as its content until the user makes it higher or lower: then it
+    /// keeps that height, also the next time. (A stored height of 0: still as high as the content.)
+    /// </summary>
+    public void TrackFittedWindow(Window window, string name)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        var (width, height) = (window.Width, 0d);
+        if (Get(name) is [_, _, var storedWidth, var storedHeight, var maximized])
+        {
+            width = window.Width = Math.Max(storedWidth, window.MinWidth);
+            if (storedHeight > 0)
+            {
+                window.SizeToContent = SizeToContent.Manual;
+                height = window.Height = Math.Max(storedHeight, window.MinHeight);
+            }
+
+            if (maximized > 0)
+            {
+                window.WindowState = WindowState.Maximized;
+            }
+        }
+
+        // The height the content asked for: coming back from maximized or a rounded pixel is not the user's choice.
+        var fitted = double.NaN;
+
+        void Save() => Set(name, 0, 0, Math.Round(width), Math.Round(height), window.WindowState == WindowState.Maximized ? 1 : 0);
+
+        window.SizeChanged += (_, e) =>
+        {
+            if (window.WindowState != WindowState.Normal || !window.IsVisible)
+            {
+                return;
+            }
+
+            width = e.NewSize.Width;
+            if (window.SizeToContent.HasFlag(SizeToContent.Height))
+            {
+                fitted = e.NewSize.Height;
+            }
+            else if (height > 0 || double.IsNaN(fitted) || Math.Abs(e.NewSize.Height - fitted) > 4)
+            {
+                height = e.NewSize.Height;
+            }
+
+            Save();
+        };
+        window.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Window.WindowStateProperty && window.WindowState != WindowState.Minimized)
+            {
+                Save();
+            }
+        };
+        window.Closing += (_, _) => Flush();
+    }
+
     private void RestoreWindow(Window window, string name, bool withPosition)
     {
         if (Get(name) is not [var x, var y, var width, var height, var maximized])

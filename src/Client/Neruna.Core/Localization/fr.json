@@ -3185,5 +3185,8 @@
   "Termine in der Farbe ihrer Kategorie": "Événements dans la couleur de leur catégorie",
   "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organisateur : {0} – les participants ne peuvent être modifiés que là.",
   "Werktag (Mo–Fr)": "jour ouvrable (lu–ve)",
-  "Erster Termin: {0}": "Premier rendez-vous : {0}"
+  "Erster Termin: {0}": "Premier rendez-vous : {0}",
+  "Antworten und Weiterleiten": "Réponses et transferts",
+  "Ein": "Activé",
+  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Laissée telle quelle, la signature est envoyée avec son logo et sa mise en forme – modifiée, en texte simple."
 }

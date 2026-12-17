@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using MimeKit.Text;
 
@@ -21,6 +22,11 @@ public static class HtmlText
         ArgumentNullException.ThrowIfNull(html);
         var text = new StringBuilder();
         var skipDepth = 0;
+
+        // Our editor writes a paragraph as a <div> with space below it (inline margin): an empty line in plain text.
+        // Only once text follows – an empty line typed there is that empty line, not a second one.
+        var spaced = new Stack<bool>();
+        var gap = false;
         var tokenizer = new HtmlTokenizer(new StringReader(html)) { DecodeCharacterReferences = true };
 
         while (tokenizer.ReadNextToken(out var token))
@@ -36,11 +42,21 @@ public static class HtmlText
                 case HtmlTagToken { IsEndTag: false } tag when skipDepth == 0 && LineTags.Contains(tag.Id):
                     AppendLineBreak(text, paragraph: false);
                     break;
-                case HtmlTagToken { Id: HtmlTagId.Div } when skipDepth == 0:
+                case HtmlTagToken { Id: HtmlTagId.Div } div when skipDepth == 0:
                     AppendLineBreak(text, paragraph: false);
+                    if (!div.IsEndTag)
+                    {
+                        spaced.Push(HasSpaceBelow(div));
+                    }
+                    else if (spaced.TryPop(out var space) && space)
+                    {
+                        gap = true;
+                    }
+
                     break;
                 case HtmlTagToken { Id: HtmlTagId.Br, IsEndTag: false } when skipDepth == 0:
                     // Unlike block boundaries, every <br> counts: "<div><br></div>" is an empty line.
+                    gap = false;
                     TrimSpaces(text);
                     if (text.Length > 0)
                     {
@@ -49,12 +65,55 @@ public static class HtmlText
 
                     break;
                 case HtmlDataToken data when skipDepth == 0:
+                    if (gap && !string.IsNullOrWhiteSpace(data.Data))
+                    {
+                        AppendLineBreak(text, paragraph: true);
+                        gap = false;
+                    }
+
                     AppendCollapsed(text, data.Data);
                     break;
             }
         }
 
         return text.ToString().Trim();
+    }
+
+    // "margin: 0 0 0.5em 0" or "margin-bottom: 8px" – whatever the unit, more than nothing.
+    private static bool HasSpaceBelow(HtmlTagToken tag)
+    {
+        var below = false;
+        foreach (var declaration in (tag.Attributes.FirstOrDefault(a => a.Id == HtmlAttributeId.Style)?.Value ?? string.Empty).Split(';'))
+        {
+            if (declaration.Split(':', 2) is not [var name, var value])
+            {
+                continue;
+            }
+
+            var sides = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (sides.Length == 0)
+            {
+                continue;
+            }
+
+            switch (name.Trim().ToUpperInvariant())
+            {
+                case "MARGIN":
+                    below = IsPositive(sides[sides.Length > 2 ? 2 : 0]);
+                    break;
+                case "MARGIN-BOTTOM":
+                    below = IsPositive(sides[0]);
+                    break;
+            }
+        }
+
+        return below;
+    }
+
+    private static bool IsPositive(string length)
+    {
+        var digits = length.AsSpan().TrimEnd("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ%");
+        return double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0;
     }
 
     private static void AppendCollapsed(StringBuilder text, string data)

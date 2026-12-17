@@ -3185,5 +3185,8 @@
   "Termine in der Farbe ihrer Kategorie": "Events in the colour of their category",
   "Organisator: {0} – Teilnehmer lassen sich nur dort ändern.": "Organiser: {0} – attendees can only be changed there.",
   "Werktag (Mo–Fr)": "working day (Mon–Fri)",
-  "Erster Termin: {0}": "First event: {0}"
+  "Erster Termin: {0}": "First event: {0}",
+  "Antworten und Weiterleiten": "Replies and forwards",
+  "Ein": "On",
+  "Bleibt die Signatur unverändert, wird sie mit Logo und Formatierung gesendet – geändert als einfacher Text.": "Left unchanged, the signature is sent with its logo and formatting – changed, as plain text."
 }

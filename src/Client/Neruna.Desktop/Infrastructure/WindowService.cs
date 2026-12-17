@@ -82,6 +82,7 @@ internal sealed class WindowService(UiLayout layout) : IWindowService
             Content = new EventEditorView { DataContext = editor },
         };
         DialogWindow.FitHeight(window);
+        layout.TrackFittedWindow(window, DialogWindow.EventWindow);
         window.Bind(Window.BackgroundProperty, window.GetResourceObservable("PaneBackgroundBrush"));
         editor.Finished += (_, saved) =>
         {

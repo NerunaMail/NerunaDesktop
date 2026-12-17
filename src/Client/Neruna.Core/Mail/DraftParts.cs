@@ -12,7 +12,18 @@ namespace Neruna.Core.Mail;
 public sealed partial record DraftParts(string OwnHtml, string? SignatureHtml, string? RestHtml)
 {
     /// <summary>The own text has more than lines and links (bold, lists, pictures, tables): lost when edited as plain text.</summary>
-    public bool IsFormatted => FormattingTag().IsMatch(OwnHtml);
+    public bool IsFormatted => HasFormatting(OwnHtml);
+
+    /// <summary>More than lines and links: lost as plain text.</summary>
+    public static bool HasFormatting(string html) => FormattingTag().IsMatch(html);
+
+    /// <summary>Plain text written below the signature, above the quote; null: none (then it belongs to <see cref="QuoteHtml"/>).</summary>
+    public string? BelowHtml => RestHtml?[..QuoteIndex] is { } below && NullIfEmpty(below) is not null && !HasFormatting(below) ? below : null;
+
+    /// <summary>The quoted message, and anything else after the signature that is not plain text.</summary>
+    public string? QuoteHtml => BelowHtml is null ? RestHtml : NullIfEmpty(RestHtml![QuoteIndex..]);
+
+    private int QuoteIndex => QuoteStart().Match(RestHtml!) is { Success: true } quote ? quote.Index : RestHtml!.Length;
 
     public static DraftParts Split(string html)
     {
@@ -23,7 +34,10 @@ public sealed partial record DraftParts(string OwnHtml, string? SignatureHtml, s
         if (SignatureStart().Match(html) is { Success: true } signature && (!quote.Success || signature.Index < quote.Index)
             && EndOfDiv(html, signature.Index + signature.Length) is { } end)
         {
-            return new DraftParts(html[..signature.Index], NullIfEmpty(html[(signature.Index + signature.Length)..end.Start]), NullIfEmpty(html[end.After..]));
+            var parts = new DraftParts(html[..signature.Index], NullIfEmpty(html[(signature.Index + signature.Length)..end.Start]), NullIfEmpty(html[end.After..]));
+
+            // The desktop keeps the signature's place even without one: the text on both sides of it is one text then.
+            return parts is { SignatureHtml: null, BelowHtml: { } below } ? new DraftParts(parts.OwnHtml + below, null, parts.QuoteHtml) : parts;
         }
 
         return quote.Success

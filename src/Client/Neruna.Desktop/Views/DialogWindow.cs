@@ -15,6 +15,9 @@ internal sealed class DialogWindow : Window
 {
     private const double TitleBar = 40;
 
+    /// <summary>The event's size is remembered, wherever it is opened from.</summary>
+    internal const string EventWindow = "window.dialog.event";
+
     private static readonly Dictionary<ViewModelBase, DialogWindow> Open = [];
 
     private DialogWindow(ViewModelBase dialog)
@@ -59,6 +62,10 @@ internal sealed class DialogWindow : Window
         {
             // Short ones are as high as their content.
             FitHeight(window);
+            if (dialog is EventEditorViewModel)
+            {
+                layout.TrackFittedWindow(window, EventWindow);
+            }
         }
         else
         {

@@ -1376,6 +1376,35 @@ internal static class Snapshots
             categoryButton.Flyout.Hide();
         }
 
+        // Made higher by the user: the rare fields open by themselves, and the next event opens just as high.
+        EventEditorViewModel NewEvent() => new(calendarController, services.GetRequiredService<Neruna.Core.Calendar.InvitationService>(), [personal],
+            meeting with { Attendees = [] }, null, _ => "anna.muster@example.com");
+        OpenAlone(vm, NewEvent());
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-size-fitted.png");
+        var eventWindow = DialogWindow.Of(vm.Dialogs[^1])!;
+        var openAtFirst = ((EventEditorViewModel)vm.Dialogs[^1]).ShowAdvanced;
+        (eventWindow.SizeToContent, eventWindow.Width, eventWindow.Height) = (Avalonia.Controls.SizeToContent.Manual, 700, 960);
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-size-higher.png");
+        var openWhenHigher = ((EventEditorViewModel)vm.Dialogs[^1]).ShowAdvanced;
+        OpenAlone(vm, NewEvent());
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-size-again.png");
+        eventWindow = DialogWindow.Of(vm.Dialogs[^1])!;
+        if (openAtFirst || !openWhenHigher || !((EventEditorViewModel)vm.Dialogs[^1]).ShowAdvanced || eventWindow.ClientSize != new Avalonia.Size(700, 960))
+        {
+            throw new InvalidOperationException($"Event size: {openAtFirst}, {openWhenHigher}, {((EventEditorViewModel)vm.Dialogs[^1]).ShowAdvanced}, {eventWindow.ClientSize}");
+        }
+
+        // A little higher only: not enough room for them, the description fills it.
+        eventWindow.Height = 760;
+        Dispatcher.UIThread.RunJobs();
+        OpenAlone(vm, NewEvent());
+        await SaveDialogAsync(vm.Dialogs[^1], output, "event-size-lower.png");
+        if (((EventEditorViewModel)vm.Dialogs[^1]).ShowAdvanced)
+        {
+            throw new InvalidOperationException("Event size: opened without room");
+        }
+
+        vm.Layout.Set(DialogWindow.EventWindow, 0, 0, 620, 0, 0);
         CloseDialogs(vm);
 
         // Online meeting: a Jitsi server set up (Einstellungen → Besprechungen), the meeting added in the editor.

@@ -14,6 +14,53 @@ public class DraftPartsTests
         Assert.Equal("Hallo Anna\n\nbis morgen", HtmlText.ToPlainText(MessageContent.PlainTextToHtmlBlock("Hallo Anna\n\nbis morgen")));
     }
 
+    // Written on the desktop: the space between its paragraphs was gone when the draft was opened on the phone.
+    [Theory]
+    [InlineData("<div style=\"margin: 0px 0px 0.5em;\">Hallo</div><div style=\"margin: 0px 0px 0.5em;\">Das ist ein Test.</div><div style=\"margin: 0 0 0.5em 0\">Freundliche Grüsse<br>Josip</div>",
+        "Hallo\n\nDas ist ein Test.\n\nFreundliche Grüsse\nJosip")]
+    [InlineData("<div style=\"margin-bottom: 8px\">Hallo</div>\n<div style=\"margin-bottom: 8px\"><br></div>\n<div>Test</div>", "Hallo\n\nTest")]
+    [InlineData("<div style=\"margin: 0 0 1em 0\">A</div><div style=\"margin: 0 0 1em 0\"><br></div><div style=\"margin: 0 0 1em 0\"><br></div><div>B</div>", "A\n\n\nB")]
+    [InlineData("<div style=\"margin: 0px\">A</div><div style=\"margin: 5px 0 0 0\">B</div><div>C</div>", "A\nB\nC")]
+    public void Space_between_paragraphs_is_an_empty_line(string html, string expected) =>
+        Assert.Equal(expected, HtmlText.ToPlainText("<div style=\"font-family: Arial\">" + html + "</div>"));
+
+    [Theory]
+    [InlineData("Hallo\n\nGruss\nIch", "Gruss\nIch", "Hallo", "", true)]
+    [InlineData("\n\nGruss\nIch\n", "Gruss\nIch", "", "", true)]
+    [InlineData("Hallo\r\n\r\nGruss\r\nIch\r\n\r\nPS: ja", "Gruss\nIch", "Hallo", "PS: ja", true)]
+    [InlineData("Hallo\n\nGruss\nIch, abwesend", "Gruss\nIch", "Hallo\n\nGruss\nIch, abwesend", "", false)]
+    [InlineData("Ich\nbin da\n\nIch\n\nnicht Ich", "Ich", "Ich\nbin da", "nicht Ich", true)]
+    [InlineData("Ich", "Ich", "", "", true)]
+    [InlineData("Hallo", null, "Hallo", "", false)]
+    public void The_signature_is_found_in_the_text_unless_changed(string text, string? signature, string own, string below, bool found) =>
+        Assert.Equal((own, below, found), SignatureText.Split(text, signature));
+
+    [Fact]
+    public void Another_signature_takes_its_place()
+    {
+        var text = SignatureText.Join("Hallo", "Gruss\nA", "PS");
+
+        Assert.Equal("Hallo\n\nGruss\nA\n\nPS", text);
+        Assert.Equal("Hallo\n\nLiebe Grüsse\n\nPS", SignatureText.Replace(text, "Gruss\nA", "Liebe Grüsse"));
+        Assert.Equal("Hallo\n\nPS", SignatureText.Replace(text, "Gruss\nA", null));
+        Assert.Equal("\n\nGruss", SignatureText.Replace(string.Empty, null, "Gruss"));
+        Assert.Equal("Hallo\n\nGruss B\n\nNeu", SignatureText.Replace("Hallo\n\nGruss B", "Gruss A", "Neu"));
+    }
+
+    [Fact]
+    public void Text_below_the_signature_is_not_part_of_the_quote()
+    {
+        var parts = DraftParts.Split("<div>Hallo</div><div id=\"neruna-signature\">Ich</div><div><br></div><div>PS: ja</div><div id=\"neruna-quote\">Von: A</div><p>alt</p>");
+
+        Assert.Equal("PS: ja", HtmlText.ToPlainText(parts.BelowHtml!));
+        Assert.Equal("<div id=\"neruna-quote\">Von: A</div><p>alt</p>", parts.QuoteHtml);
+        var without = DraftParts.Split("<div>Hallo</div><div id=\"neruna-signature\">Ich</div><div><br></div><div id=\"neruna-quote\">Von: A</div>");
+        var noSignature = DraftParts.Split("<div>Hallo</div><div id=\"neruna-signature\"></div><div>PS: ja</div><div id=\"neruna-quote\">Von: A</div>");
+        Assert.Equal(("<div>Hallo</div><div>PS: ja</div>", null, "<div id=\"neruna-quote\">Von: A</div>"), (noSignature.OwnHtml, noSignature.BelowHtml, noSignature.QuoteHtml));
+        Assert.Null(without.BelowHtml);
+        Assert.Equal("<div><br></div><div id=\"neruna-quote\">Von: A</div>", without.QuoteHtml);
+    }
+
     [Fact]
     public void A_saved_reply_comes_back_in_its_parts()
     {
