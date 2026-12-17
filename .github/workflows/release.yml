@@ -22,6 +22,12 @@ env:
 jobs:
   windows:
     runs-on: ubuntu-latest
+    # Code signing (Azure Artifact Signing): the environment holds the Azure ids (secrets) and the signing account
+    # (variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE). Checked by signing-test.yml.
+    environment: codesigning
+    permissions:
+      contents: write
+      id-token: write # the token Azure signs in with
     env:
       DOTNET_NOLOGO: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -52,8 +58,30 @@ jobs:
           cp LICENSE publish/LICENSE.txt
           cp THIRD-PARTY-NOTICES.md publish/THIRD-PARTY-NOTICES.md
 
-      - name: Package
+      # Sign-in without a password: Azure trusts this repository's environment "codesigning" (federated credential).
+      - name: Azure sign-in
+        # azure/login v3.1.0, pinned to its commit.
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Signed or not at all: a failed signature stops the release before anything is published.
+      - name: Package and sign
+        env:
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
         run: |
+          curl -fsSL -o "$RUNNER_TEMP/jsign.jar" https://github.com/ebourg/jsign/releases/download/7.7/jsign-7.7.jar
+          echo "61045bff112a523422fc0a8aa90b45c3606666608ad07b180809adc25dea4db1  $RUNNER_TEMP/jsign.jar" | sha256sum -c
+          export JSIGN_JAR="$RUNNER_TEMP/jsign.jar"
+          SIGNING_TOKEN=$(az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv)
+          echo "::add-mask::$SIGNING_TOKEN"
+          export SIGNING_TOKEN
+          # The app's own files in one go; vpk then signs what it adds (Update.exe, Setup.exe) the same way.
+          find publish -type f \( -iname '*.exe' -o -iname '*.dll' \) -print0 | xargs -0 scripts/sign-windows.sh
           dotnet tool install -g vpk --version "$VPK_VERSION"
           # The previous release, so the update can be a small delta.
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -61,7 +89,8 @@ jobs:
               --channel win --pre --outputDir releases || echo "No previous release."
           fi
           vpk "[win]" pack --packId Neruna --packVersion "$VERSION" --packDir publish --mainExe neruna.exe \
-            --packTitle Neruna --packAuthors Neruna --icon src/Client/Neruna.Desktop/Assets/app.ico --outputDir releases
+            --packTitle Neruna --packAuthors Neruna --icon src/Client/Neruna.Desktop/Assets/app.ico --outputDir releases \
+            --signTemplate "$GITHUB_WORKSPACE/scripts/sign-windows.sh {{file}}"
 
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/')
