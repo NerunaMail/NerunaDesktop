@@ -188,7 +188,7 @@
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                           <MenuItem Header="{Binding AutoReplyText}" IsVisible="{Binding HasServerMail}"
                                     Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).AutoReplyCommand}" CommandParameter="{Binding}" />
-                          <MenuItem Header="{l:T 'Serverregeln …'}" IsVisible="{Binding HasServerMail}"
+                          <MenuItem Header="{l:T 'Regeln …'}" IsVisible="{Binding HasServerMail}"
                                     Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).ServerRulesCommand}" CommandParameter="{Binding}" />
                           <MenuItem Header="{l:T 'Aufs Handy übertragen'}" IsVisible="{Binding CanTransfer}"
                                     Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).TransferCommand}" CommandParameter="{Binding}" />

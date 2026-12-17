@@ -8,10 +8,10 @@ using static Neruna.Core.Localization.Texts;
 namespace Neruna.Desktop.ViewModels;
 
 /// <summary>
-/// Einstellungen → Serverregeln: the mail accounts on the left (with how many rules each has), the rules of the chosen
-/// one on the right – the rules the server applies to new mail, easy to find instead of hidden in an account's menu.
+/// Einstellungen → Regeln: the mail accounts on the left (with how many rules each has), the rules of the chosen one on
+/// the right – those the server applies to new mail and, below, those Neruna applies itself on this device.
 /// </summary>
-internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, MailController mail) : ViewModelBase
+internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, MailController mail, LocalRuleService localRules, MailTagService tags) : ViewModelBase
 {
     public ObservableCollection<RulesAccountItem> Accounts { get; } = [];
 
@@ -24,8 +24,12 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
     [ObservableProperty]
     public partial ServerRulesViewModel? Current { get; set; }
 
+    /// <summary>"Regeln in Neruna" of the chosen account.</summary>
+    [ObservableProperty]
+    public partial ServerRulesViewModel? Local { get; set; }
+
     /// <summary>Unsaved changes: the account stays until they are saved or discarded.</summary>
-    public bool CanSwitch => Current is not { IsDirty: true };
+    public bool CanSwitch => Current is not { IsDirty: true } && Local is not { IsDirty: true };
 
     private Guid? _wanted;
     private bool _loading;
@@ -39,11 +43,12 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
 
     public async Task LoadAsync()
     {
-        if (Current is { IsDirty: true })
+        if (!CanSwitch)
         {
             return; // keep the editor with its changes
         }
 
+        await localRules.PruneAsync();
         _loading = true;
         try
         {
@@ -76,6 +81,7 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
 
     private async Task CountAsync(RulesAccountItem item)
     {
+        item.ShowLocal((await localRules.GetRulesAsync(item.Connection.Id)).Count);
         try
         {
             var set = await Task.Run(() => mail.GetServerRulesAsync(item.Connection));
@@ -99,7 +105,20 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
             Current.PropertyChanged -= OnCurrentChanged;
         }
 
+        if (Local is not null)
+        {
+            Local.PropertyChanged -= OnCurrentChanged;
+        }
+
         Current = value is null ? null : new ServerRulesViewModel(mail, value.Account, value.Connection) { IsEmbedded = true };
+        Local = value is null ? null : new ServerRulesViewModel(mail, value.Account, value.Connection, localRules, tags) { IsEmbedded = true };
+        if (Local is { } own && value is not null)
+        {
+            own.PropertyChanged += OnCurrentChanged;
+            own.Rules.CollectionChanged += (_, _) => value.ShowLocal(own.Count);
+            _ = own.LoadAsync();
+        }
+
         if (Current is { } rules && value is not null)
         {
             rules.PropertyChanged += OnCurrentChanged;
@@ -110,10 +129,14 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
         OnPropertyChanged(nameof(CanSwitch));
     }
 
-    private static async Task LoadCurrentAsync(ServerRulesViewModel rules, RulesAccountItem item)
+    private async Task LoadCurrentAsync(ServerRulesViewModel rules, RulesAccountItem item)
     {
         await rules.LoadAsync();
         item.Show(rules.Error is null ? rules.Count : null, rules.Error);
+        if (Current == rules && Local is { } own)
+        {
+            own.ServerHasRules = rules.IsLoaded;
+        }
     }
 
     private void OnCurrentChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -125,7 +148,7 @@ internal sealed partial class ServerRulesPageViewModel(IAccountStore accounts, M
     }
 }
 
-/// <summary>An account on the left of Einstellungen → Serverregeln, with its number of rules.</summary>
+/// <summary>An account on the left of Einstellungen → Regeln, with its number of rules.</summary>
 internal sealed partial class RulesAccountItem(Account account, ServiceConnection connection) : ObservableObject
 {
     public Account Account { get; } = account;
@@ -134,7 +157,11 @@ internal sealed partial class RulesAccountItem(Account account, ServiceConnectio
 
     public string Title => Account.Title;
 
-    /// <summary>"3", "…" while asking, "–" when the server offers no rules (the reason in <see cref="Problem"/>).</summary>
+    private int _local;
+    private int? _server;
+    private bool _asked;
+
+    /// <summary>The server's and Neruna's own rules together: "3", "…" while asking.</summary>
     [ObservableProperty]
     public partial string CountText { get; set; } = "…";
 
@@ -143,7 +170,16 @@ internal sealed partial class RulesAccountItem(Account account, ServiceConnectio
 
     internal void Show(int? count, string? problem)
     {
-        CountText = count?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "–";
+        (_server, _asked) = (count, true);
+        Update();
         Problem = count is null ? problem ?? T("Keine Serverregeln möglich") : null;
     }
+    internal void ShowLocal(int count)
+    {
+        _local = count;
+        Update();
+    }
+
+    private void Update() =>
+        CountText = _asked ? ((_server ?? 0) + _local).ToString(System.Globalization.CultureInfo.CurrentCulture) : "…";
 }

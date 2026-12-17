@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Neruna.Core.Mail;
 
 /// <summary>What a rule looks at: the sender, the recipients (To/Cc), the subject or the text.</summary>
@@ -20,6 +22,7 @@ public sealed record RuleCondition(RuleField Field, string Value);
 /// <param name="MoveTo">A folder of the account (its remote id) the mail goes to.</param>
 /// <param name="Delete">Into the deleted items (wins over <paramref name="MoveTo"/>).</param>
 /// <param name="Stop">No further rules for this mail.</param>
+/// <param name="Tag">A category (<see cref="MailTag.Keyword"/>) the mail gets – only in the rules Neruna applies itself (<see cref="LocalRuleService"/>).</param>
 public sealed record ServerRule(
     string? Id,
     string Name,
@@ -30,9 +33,10 @@ public sealed record ServerRule(
     bool Flag = false,
     string? ForwardTo = null,
     bool Delete = false,
-    bool Stop = false)
+    bool Stop = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tag = null)
 {
-    public bool HasAction => MoveTo is not null || MarkRead || Flag || !string.IsNullOrWhiteSpace(ForwardTo) || Delete;
+    public bool HasAction => Tag is not null || MoveTo is not null || MarkRead || Flag || !string.IsNullOrWhiteSpace(ForwardTo) || Delete;
 }
 
 /// <summary>What the account's server can do beyond sender, recipients, subject, moving and marking read.</summary>

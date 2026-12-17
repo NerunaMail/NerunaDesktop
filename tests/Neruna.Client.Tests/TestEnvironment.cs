@@ -61,6 +61,8 @@ internal sealed class TestEnvironment : IAsyncDisposable
         services.AddSingleton(new LocalDraftStore(directory));
         services.AddSingleton<MailController>();
         services.AddSingleton<MailPushService>();
+        services.AddSingleton<MailTagService>();
+        services.AddSingleton<LocalRuleService>();
         services.AddSingleton<Neruna.Core.Calendar.ReminderService>();
         services.AddSingleton<Neruna.Core.Calendar.InvitationService>();
         services.AddSingleton<CalendarController>();

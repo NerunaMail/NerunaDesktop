@@ -194,7 +194,7 @@ internal sealed partial class SettingsView : UserControl
         SettingsSection.TextTemplates => T("Bausteine Vorlagen"),
         SettingsSection.MailTags => T("Kategorien Etiketten Labels"),
         SettingsSection.QuickActions => T("Regeln Verschieben Tastenkürzel"),
-        SettingsSection.ServerRules => T("Filter Sieve Weiterleitung"),
+        SettingsSection.ServerRules => T("Serverregeln Filter Sieve Weiterleitung"),
         SettingsSection.Calendar => T("Geburtstage Feiertage Abonnement Erinnerung Arbeitszeit"),
         SettingsSection.Meetings => T("Videokonferenz Online-Besprechung"),
         SettingsSection.Appearance => T("Dunkel Hell Design Farbe Schrift Sprache"),

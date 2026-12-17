@@ -24,6 +24,9 @@ public sealed class MailController(
     /// <summary>Safety copies of drafts on this device; null where they are not kept (tests, the app).</summary>
     public LocalDraftStore? LocalDrafts => localDrafts;
 
+    /// <summary>The rules Neruna applies itself to new mail (<see cref="LocalRuleService"/> puts itself here); null: none.</summary>
+    public IInboxRules? InboxRules { get; set; }
+
     // Per sync run and account at most this much is fetched ahead for offline use; the next run goes on.
     private const int OfflineBatch = 200;
     private const long OfflineBytesPerRun = 100L * 1024 * 1024;
@@ -62,6 +65,7 @@ public sealed class MailController(
         foreach (var folder in folders.OrderBy(f => f.Role == FolderRole.Inbox ? 0 : 1))
         {
             await SyncFolderAsync(provider, folder, cancellationToken);
+            await ApplyInboxRulesAsync(connection, folder, cancellationToken);
             FolderSynced?.Invoke(this, folder);
         }
 
@@ -397,6 +401,10 @@ public sealed class MailController(
             if (current.Role == FolderRole.None && (current.Name == name || current.RemoteId == folder.RemoteId))
             {
                 await SyncFolderAsync(provider, current, cancellationToken);
+                if (InboxRules is { } rules && current.Name == name && current.ParentRemoteId == folder.ParentRemoteId)
+                {
+                    await rules.FolderRenamedAsync(connection.Id, folder.RemoteId, current.RemoteId, cancellationToken);
+                }
             }
         }
     }
@@ -619,6 +627,11 @@ public sealed class MailController(
             return;
         }
 
+        await PutIntoInboxAsync(target, async () =>
+        {
+            var ids = remoteIds.ToHashSet(StringComparer.Ordinal);
+            return [.. (await store.GetMessagesAsync(source.ConnectionId, source.RemoteId, 0, int.MaxValue, cancellationToken)).Where(m => ids.Contains(m.RemoteId))];
+        }, cancellationToken);
         await using var provider = providers.CreateMail(connection);
         await provider.MoveAsync(source, remoteIds, target, cancellationToken);
         await store.RemoveMessagesAsync(source.ConnectionId, source.RemoteId, remoteIds, cancellationToken);
@@ -677,6 +690,7 @@ public sealed class MailController(
             throw new NotSupportedException(T("Das Zielkonto kann keine Nachrichten ablegen."));
         }
 
+        await PutIntoInboxAsync(target, () => Task.FromResult(messages), cancellationToken);
         await using var sourceProvider = providers.CreateMail(sourceConnection);
 
         // From a read-only source (an Outlook data file) it is a copy: the original stays.
@@ -923,6 +937,44 @@ public sealed class MailController(
     {
         await using var provider = providers.CreateMail(connection);
         await SyncFolderAsync(provider, await CurrentAsync(folder, cancellationToken), cancellationToken);
+        await ApplyInboxRulesAsync(connection, folder, cancellationToken);
+    }
+
+    // After the sync of an inbox, before anything new in it is announced.
+    private Task ApplyInboxRulesAsync(ServiceConnection connection, MailFolder folder, CancellationToken cancellationToken) =>
+        folder.Role == FolderRole.Inbox && InboxRules is { } rules ? rules.RunAsync(connection, folder, cancellationToken) : Task.CompletedTask;
+
+    // New in a synced inbox: for the rules. Not at its very first sync (that is the mail of years), nor what only got new ids.
+    private async Task ReportArrivalsAsync(MailFolder folder, IReadOnlyCollection<string> known, FolderSyncResult result, CancellationToken cancellationToken)
+    {
+        if (folder.Role != FolderRole.Inbox || folder.SyncState is null || result.AddedOrChanged.Count == 0
+            || InboxRules is not { } rules || !await rules.HasRulesAsync(folder.ConnectionId, cancellationToken))
+        {
+            return;
+        }
+
+        var ids = known.ToHashSet(StringComparer.Ordinal);
+        IEnumerable<MessageSummary> arrived = result.AddedOrChanged;
+        if (result.IsFullResync)
+        {
+            var stored = (await store.GetMessagesAsync(folder.ConnectionId, folder.RemoteId, 0, int.MaxValue, cancellationToken)).Select(m => m.MessageId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            arrived = arrived.Where(m => m.MessageId is { } id && !stored.Contains(id));
+        }
+        else
+        {
+            arrived = arrived.Where(m => !ids.Contains(m.RemoteId));
+        }
+
+        await rules.ArrivedAsync(folder.ConnectionId, [.. arrived], cancellationToken);
+    }
+
+    // What the user moves or copies into an inbox stays there: told before it happens, the server may report it at once.
+    private async Task PutIntoInboxAsync(MailFolder target, Func<Task<IReadOnlyCollection<MessageSummary>>> messages, CancellationToken cancellationToken)
+    {
+        if (target.Role == FolderRole.Inbox && InboxRules is { } rules && await rules.HasRulesAsync(target.ConnectionId, cancellationToken))
+        {
+            await rules.PutBackAsync(target.ConnectionId, await messages(), cancellationToken);
+        }
     }
 
     public async Task SendAsync(ServiceConnection connection, MimeMessage message, CancellationToken cancellationToken = default)
@@ -1048,6 +1100,7 @@ public sealed class MailController(
             folder = await CurrentAsync(folder, cancellationToken);
             var known = await store.GetMessageIdsAsync(folder.ConnectionId, folder.RemoteId, cancellationToken);
             var result = await provider.SyncFolderAsync(folder, known, cancellationToken);
+            await ReportArrivalsAsync(folder, known, result, cancellationToken);
             await store.ApplySyncResultAsync(folder, result, cancellationToken);
             LogSynced(folder, result);
         }

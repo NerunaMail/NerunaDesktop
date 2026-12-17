@@ -2066,6 +2066,18 @@ internal static class Snapshots
         await vm.SettingsPage.ShowServerRulesAsync(vm.SettingsPage.Accounts.Items[0].Account.Id);
         await Task.Delay(1500);
         await SaveAsync(window, output, "settings-server-rules.png");
+        // Neruna's own rules below them: two, then the editor.
+        var ownRules = vm.SettingsPage.ServerRules.Local!;
+        ownRules.Apply(null, new Neruna.Core.Mail.ServerRule(null, "Rechnungen ablegen", true,
+            [new(Neruna.Core.Mail.RuleField.From, "rechnung@lieferant.ch")], MoveTo: ownRules.Folders.FirstOrDefault(f => f.Depth == 0)?.RemoteId, MarkRead: true));
+        ownRules.Apply(null, new Neruna.Core.Mail.ServerRule(null, "Werbung", true, [new(Neruna.Core.Mail.RuleField.Subject, "Rabatt")], Delete: true));
+        await ownRules.SaveCommand.ExecuteAsync(null);
+        await Task.Delay(300);
+        await SaveAsync(window, output, "settings-own-rules.png");
+        ownRules.EditCommand.Execute(ownRules.Rules[0]);
+        await Task.Delay(300);
+        await SaveAsync(window, output, "settings-own-rules-edit.png");
+        ownRules.CancelEdit();
         vm.SettingsPage.Section = SettingsSection.Accounts;
         // "⋯" of the first account, with "Offline verfügbar" opened.
         if (window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Flyout is MenuFlyout && b.Content is TextBlock { Text: "⋯" }) is { Flyout: MenuFlyout accountMenu } moreButton)

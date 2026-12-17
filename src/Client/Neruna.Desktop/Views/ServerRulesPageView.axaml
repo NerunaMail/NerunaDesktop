@@ -5,9 +5,9 @@
              xmlns:views="using:Neruna.Desktop.Views"
              x:Class="Neruna.Desktop.Views.ServerRulesPageView"
              x:DataType="vm:ServerRulesPageViewModel">
-  <!-- Einstellungen → Serverregeln: accounts with their number of rules on the left, the chosen account's rules on the right -->
+  <!-- Einstellungen → Regeln: accounts with their number of rules on the left; on the right the chosen account's rules on the server and, below, those Neruna applies itself -->
   <Grid ColumnDefinitions="240,20,*" RowDefinitions="Auto,*">
-    <TextBlock Grid.ColumnSpan="3" Text="{l:T 'Serverregeln'}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12" />
+    <TextBlock Grid.ColumnSpan="3" Text="{l:T 'Regeln'}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12" />
 
     <StackPanel Grid.Row="1" Spacing="6">
       <TextBlock Classes="subtle" Text="{l:T 'Kein E-Mail-Konto'}" IsVisible="{Binding !HasAccounts}" />
@@ -28,8 +28,10 @@
     </StackPanel>
 
     <ScrollViewer Grid.Row="1" Grid.Column="2">
-      <views:ServerRulesView DataContext="{Binding Current}" IsVisible="{Binding $parent[UserControl].((vm:ServerRulesPageViewModel)DataContext).Current, Converter={x:Static ObjectConverters.IsNotNull}}"
-                             MaxWidth="760" HorizontalAlignment="Left" />
+      <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="28">
+      <views:ServerRulesView DataContext="{Binding Current}" IsVisible="{Binding $parent[UserControl].((vm:ServerRulesPageViewModel)DataContext).Current, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <views:ServerRulesView DataContext="{Binding Local}" IsVisible="{Binding $parent[UserControl].((vm:ServerRulesPageViewModel)DataContext).Local, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
     </ScrollViewer>
   </Grid>
 </UserControl>

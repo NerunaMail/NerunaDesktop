@@ -146,7 +146,7 @@ internal sealed partial class SettingsViewModel(AccountsViewModel accounts, Mail
         new(SettingsSection.TextTemplates, T("Textvorlagen"), "IconTextTemplate"),
         new(SettingsSection.MailTags, T("Schlagwörter"), "IconTag"),
         new(SettingsSection.QuickActions, T("Schnellaktionen"), "IconFlash"),
-        new(SettingsSection.ServerRules, T("Serverregeln"), "IconInbox"),
+        new(SettingsSection.ServerRules, T("Regeln"), "IconInbox"),
         SettingsNavItem.Heading(T("Kalender")),
         new(SettingsSection.Calendar, T("Kalender"), "IconCalendar"),
         new(SettingsSection.Meetings, T("Besprechungen"), "IconVideo"),

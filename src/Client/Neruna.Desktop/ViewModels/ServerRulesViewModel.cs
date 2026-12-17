@@ -9,13 +9,28 @@ namespace Neruna.Desktop.ViewModels;
 
 /// <summary>
 /// "Serverregeln" of an account: rules the mail server applies to incoming mail, also while Neruna is closed (Sieve,
-/// Exchange, Microsoft 365). Changed here, stored on the server with "Speichern".
+/// Exchange, Microsoft 365). Changed here, stored on the server with "Speichern". With <paramref name="local"/>:
+/// "Regeln in Neruna" instead, applied by Neruna itself while it is open and stored on this device.
 /// </summary>
-internal sealed partial class ServerRulesViewModel(MailController mail, Account account, ServiceConnection connection) : ViewModelBase
+internal sealed partial class ServerRulesViewModel(MailController mail, Account account, ServiceConnection connection, LocalRuleService? local = null, MailTagService? tags = null) : ViewModelBase
 {
     public event EventHandler? Finished;
 
-    public string Title => F("Serverregeln – {0}", account.Title);
+    public bool IsLocal => local is not null;
+
+    public string Title => IsLocal ? T("Regeln in Neruna") : IsEmbedded ? T("Serverregeln") : F("Serverregeln – {0}", account.Title);
+
+    public string Intro => IsLocal
+        ? T("Diese Regeln wendet Neruna selbst auf neue Mails im Posteingang an, solange es geöffnet ist. Was in der Zwischenzeit eingetroffen ist, holt Neruna beim Start nach. Sie gelten nur auf diesem Gerät. Alle Bedingungen einer Regel müssen zutreffen.")
+        : T("Diese Regeln wendet der Mailserver auf neue Mails an – auch wenn Neruna geschlossen ist und auf allen Geräten gleich. Alle Bedingungen einer Regel müssen zutreffen.");
+
+    public string SaveText => IsLocal ? T("Speichern") : T("Auf dem Server speichern");
+
+    /// <summary>The tags a rule can set (only Neruna's own rules, where the account keeps tags).</summary>
+    public IReadOnlyList<MailTag> Tags { get; private set; } = [];
+
+    /// <summary>The account's own addresses: a rule cannot forward to them.</summary>
+    internal bool IsOwnAddress(string address) => account.Identities.Any(i => string.Equals(i.Email, address, StringComparison.OrdinalIgnoreCase));
 
     public ObservableCollection<ServerRuleItem> Rules { get; } = [];
 
@@ -31,17 +46,25 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
     public IReadOnlyList<Choice<RuleField>> Fields { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReady))]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(CanApplyNow))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReady))]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(CanApplyNow), nameof(IsOffered))]
     public partial bool IsLoaded { get; set; }
 
     public bool IsReady => IsLoaded && !IsBusy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOffered))]
     public partial string? Error { get; set; }
+
+    /// <summary>False: the server keeps no rules (<see cref="Error"/> says why) – nothing to add or save.</summary>
+    public bool IsOffered => IsLoaded || Error is null;
+
+    /// <summary>Neruna's own rules of an account whose server could do it itself, also while Neruna is closed.</summary>
+    [ObservableProperty]
+    public partial bool ServerHasRules { get; set; }
 
     [ObservableProperty]
     public partial string? Message { get; set; }
@@ -49,6 +72,7 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
     /// <summary>Changed since loading or saving: "Speichern" stores it on the server.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyPropertyChangedFor(nameof(CanApplyNow))]
     public partial bool IsDirty { get; set; }
 
     /// <summary>The rule being edited (new or existing).</summary>
@@ -67,9 +91,17 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
         try
         {
             var folders = await mail.GetFoldersAsync(connection.Id);
-            Folders = FolderChoices(folders);
+            // Neruna's own rules take mail out of the inbox: that is no target for them.
+            Folders = FolderChoices(folders, withInbox: !IsLocal);
             OnPropertyChanged(nameof(Folders));
-            var set = await Task.Run(() => mail.GetServerRulesAsync(connection));
+            var set = local is null
+                ? await Task.Run(() => mail.GetServerRulesAsync(connection))
+                : new ServerRuleSet(await local.GetRulesAsync(connection.Id), LocalRuleService.Features, []);
+            if (tags is not null && await mail.SupportsTagsAsync(connection))
+            {
+                Tags = await tags.GetAllAsync();
+            }
+
             Features = set.Features;
             Fields = [.. new[] { RuleField.From, RuleField.Recipient, RuleField.Subject, RuleField.Body }
                 .Where(f => f != RuleField.Body || Features.HasFlag(ServerRuleFeatures.Body))
@@ -185,11 +217,66 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
         try
         {
             var rules = Rules.Select(r => r.Rule with { IsEnabled = r.IsEnabled }).ToList();
-            await Task.Run(() => mail.SaveServerRulesAsync(connection, rules));
-            await LoadAsync(); // as the server has them now (with their ids)
-            Message = T("Die Regeln sind auf dem Server gespeichert.");
+            if (local is null)
+            {
+                await Task.Run(() => mail.SaveServerRulesAsync(connection, rules));
+            }
+            else
+            {
+                await local.SaveRulesAsync(connection.Id, rules);
+            }
+
+            await LoadAsync(); // as they are stored now (with their ids)
+            Message = IsLocal ? T("Die Regeln sind gespeichert und gelten ab jetzt für neue Mails.") : T("Die Regeln sind auf dem Server gespeichert.");
         }
         catch (Exception ex) when (ex is ServerRulesUnavailableException or HttpRequestException or IOException or InvalidOperationException)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>"Jetzt anwenden" (Neruna's own rules, saved): on the mail already in the inbox, after asking.</summary>
+    public bool CanApplyNow => IsLocal && IsReady && !IsDirty && Rules.Any(r => r.IsEnabled);
+
+    [RelayCommand]
+    private async Task ApplyNowAsync()
+    {
+        if (local is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Error = null;
+        Message = null;
+        try
+        {
+            var count = await Task.Run(() => local.CountMatchesAsync(connection));
+            if (count == 0)
+            {
+                Message = T("Im Posteingang ist keine Mail, auf die eine Regel zutrifft.");
+                return;
+            }
+
+            var text = count == 1 ? T("Auf 1 Mail im Posteingang trifft eine Regel zu.") : F("Auf {0} Mails im Posteingang trifft eine Regel zu.", count);
+            if (!await Views.ChoiceDialog.ShowInFrontAsync(T("Regeln jetzt anwenden?"), text + " " + T("Weitergeleitet wird dabei nichts."),
+                    (T("Anwenden"), true, true), (T("Abbrechen"), false, false)))
+            {
+                return;
+            }
+
+            var (applied, failed) = await Task.Run(() => local.ApplyNowAsync(connection));
+            Message = applied == 1 ? T("Regeln auf 1 Mail angewendet.") : F("Regeln auf {0} Mails angewendet.", applied);
+            if (failed > 0)
+            {
+                Error = failed == 1 ? T("Bei 1 Mail hat es nicht geklappt; sie bleibt im Posteingang.") : F("Bei {0} Mails hat es nicht geklappt; sie bleiben im Posteingang.", failed);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
         {
             Error = ex.Message;
         }
@@ -233,7 +320,9 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
         }
         else if (rule.MoveTo is { } folder)
         {
-            actions.Add(F("nach «{0}» verschieben", Folders.FirstOrDefault(f => f.RemoteId == folder)?.Name ?? folder));
+            actions.Add(Folders.FirstOrDefault(f => f.RemoteId == folder) is { } known
+                ? F("nach «{0}» verschieben", known.Name)
+                : F("nach «{0}» verschieben (diesen Ordner gibt es nicht mehr)", folder));
         }
 
         if (rule.MarkRead)
@@ -244,6 +333,11 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
         if (rule.Flag)
         {
             actions.Add(T("kennzeichnen"));
+        }
+
+        if (rule.Tag is { } keyword)
+        {
+            actions.Add(F("Schlagwort «{0}» setzen", Tags.FirstOrDefault(t => t.Matches(keyword))?.Name ?? keyword));
         }
 
         if (!string.IsNullOrWhiteSpace(rule.ForwardTo))
@@ -260,17 +354,22 @@ internal sealed partial class ServerRulesViewModel(MailController mail, Account 
     }
 
     // As in the folder tree: each folder under its parent.
-    private static List<FolderChoice> FolderChoices(IReadOnlyList<MailFolder> folders)
+    private static List<FolderChoice> FolderChoices(IReadOnlyList<MailFolder> folders, bool withInbox)
     {
         var result = new List<FolderChoice>();
         var byParent = folders.ToLookup(f => f.ParentRemoteId);
         var known = folders.Select(f => f.RemoteId).ToHashSet(StringComparer.Ordinal);
         void Add(MailFolder folder, int depth)
         {
-            result.Add(new FolderChoice(folder.RemoteId, folder.Name, folder.Name, depth));
+            var listed = withInbox || folder.Role != FolderRole.Inbox;
+            if (listed)
+            {
+                result.Add(new FolderChoice(folder.RemoteId, folder.Name, folder.Name, depth));
+            }
+
             foreach (var child in byParent[folder.RemoteId])
             {
-                Add(child, depth + 1);
+                Add(child, listed ? depth + 1 : depth);
             }
         }
 
@@ -332,6 +431,8 @@ internal sealed partial class ServerRuleEditor : ObservableObject
         Folder = owner.Folders.FirstOrDefault(f => f.RemoteId == rule.MoveTo);
         MarkRead = rule.MarkRead;
         Flag = rule.Flag;
+        SetTag = rule.Tag is not null;
+        Tag = owner.Tags.FirstOrDefault(t => rule.Tag is { } keyword && t.Matches(keyword));
         Forward = !string.IsNullOrWhiteSpace(rule.ForwardTo);
         ForwardTo = rule.ForwardTo ?? string.Empty;
         Delete = rule.Delete;
@@ -343,6 +444,10 @@ internal sealed partial class ServerRuleEditor : ObservableObject
     public IReadOnlyList<FolderChoice> Folders => _owner.Folders;
 
     public bool CanFlag => _owner.Features.HasFlag(ServerRuleFeatures.Flag);
+
+    public IReadOnlyList<MailTag> Tags => _owner.Tags;
+
+    public bool CanTag => Tags.Count > 0;
 
     public bool CanForward => _owner.Features.HasFlag(ServerRuleFeatures.Forward);
 
@@ -366,6 +471,12 @@ internal sealed partial class ServerRuleEditor : ObservableObject
 
     [ObservableProperty]
     public partial bool Flag { get; set; }
+
+    [ObservableProperty]
+    public partial bool SetTag { get; set; }
+
+    [ObservableProperty]
+    public partial MailTag? Tag { get; set; }
 
     [ObservableProperty]
     public partial bool Forward { get; set; }
@@ -400,6 +511,7 @@ internal sealed partial class ServerRuleEditor : ObservableObject
             MoveTo = MoveTo && !Delete ? Folder?.RemoteId : null,
             MarkRead = MarkRead,
             Flag = Flag && CanFlag,
+            Tag = !SetTag ? null : CanTag ? Tag?.Keyword : _rule.Tag,
             ForwardTo = Forward && CanForward && !string.IsNullOrWhiteSpace(ForwardTo) ? ForwardTo.Trim() : null,
             Delete = Delete && CanDelete,
             Stop = Stop && CanStop,
@@ -416,6 +528,18 @@ internal sealed partial class ServerRuleEditor : ObservableObject
             return;
         }
 
+        if (SetTag && CanTag && Tag is null)
+        {
+            Error = T("Bitte ein Schlagwort wählen.");
+            return;
+        }
+
+        if (Forward && rule.ForwardTo is null && CanForward)
+        {
+            Error = T("Bitte gültige Adressen zum Weiterleiten angeben (mehrere mit Komma trennen).");
+            return;
+        }
+
         if (!rule.HasAction)
         {
             Error = T("Bitte mindestens eine Aktion wählen.");
@@ -426,6 +550,12 @@ internal sealed partial class ServerRuleEditor : ObservableObject
                 .Any(a => !MimeKit.MailboxAddress.TryParse(a, out var parsed) || parsed.Address != a || !a.Contains('@', StringComparison.Ordinal)))
         {
             Error = T("Bitte gültige Adressen zum Weiterleiten angeben (mehrere mit Komma trennen).");
+            return;
+        }
+
+        if (_owner.IsLocal && rule.ForwardTo is { } targets && targets.Split([',', ';'], StringSplitOptions.TrimEntries).Any(_owner.IsOwnAddress))
+        {
+            Error = T("Eine Regel kann nicht an die eigene Adresse des Kontos weiterleiten.");
             return;
         }
 

@@ -356,8 +356,15 @@ löschen, Stopp). IMAP über ManageSieve: Neruna schreibt einen markierten Block
 Abwesenheitsnotiz), die Regeln als JSON-Kommentar; fremde Filter bleiben und werden nur genannt. EWS über
 Get/UpdateInboxRules, Graph über `mailFolders/inbox/messageRules` – Regeln mit Bedingungen/Aktionen, die Neruna nicht
 kennt (Outlook), bleiben unverändert und werden nur genannt; beide haben keine Aktion «kennzeichnen». Exchange-Regeln
-werden nie mit `RemoveOutlookRuleBlob` gespeichert (das würde Outlooks Client-Regeln löschen). UI: Konten → ⋯ →
-«Serverregeln …».
+werden nie mit `RemoveOutlookRuleBlob` gespeichert (das würde Outlooks Client-Regeln löschen). UI: Einstellungen →
+Regeln.
+
+**Regeln in Neruna:** `LocalRuleService` (Core) wendet Regeln desselben Modells selbst an – pro Konto, auch ohne
+Serverregeln, nur auf diesem Gerät (`rules.local.*`, nicht in der Einstellungssicherung). `MailController` meldet ihm
+nach jedem Abgleich des Posteingangs, was neu ist (nie beim allerersten Abgleich), noch vor der Benachrichtigung;
+Offenes ist gespeichert und wird beim nächsten Abgleich erneut versucht (höchstens fünfmal). Was jemand in den
+Posteingang zurücklegt, bleibt dort. Gelöscht wird nur in den Papierkorb, nie endgültig. Weiterleiten: einmal pro Mail
+und Adresse, mit `Auto-Submitted`/`X-Loop` gegen Schleifen, höchstens 60 pro Stunde, nie bei «Jetzt anwenden».
 
 **Suchindex (Mail):** SQLite-FTS5-Tabelle `MessageSearch` (contentless, rowid = `Messages.Id`, Präfixe 2/3,
 `unicode61 remove_diacritics 2`), ein Trigger löscht Einträge mit der Nachricht. `Messages.SearchLevel`: 0 neu,

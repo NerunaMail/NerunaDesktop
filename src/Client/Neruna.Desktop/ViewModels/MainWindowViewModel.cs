@@ -98,11 +98,21 @@ internal sealed partial class MainWindowViewModel : ViewModelBase
         Infrastructure.IFileService files,
         Neruna.Core.Workspaces.WorkspaceService workspaces,
         Neruna.Core.Mail.QuickActionSuggestions suggestions,
+        LocalRuleService localRules,
         Neruna.Core.Notes.NoteController noteController,
         ILogger<MainWindowViewModel> logger)
     {
         _noteController = noteController;
         _suggestions = suggestions;
+
+        // Rules moved new mail: the folders show it (the inbox comes with its own sync).
+        localRules.FoldersChanged += (_, folders) => _ = Dispatcher.UIThread.InvokeAsync(() => RefreshQuietlyAsync(async () =>
+        {
+            foreach (var folder in folders)
+            {
+                await mailPage.RefreshFolderAsync(folder.ConnectionId, folder.RemoteId);
+            }
+        }));
         _workspacesToLoad = workspaces;
         settingsPage.Workspaces.DisplayChanged += (_, display) => WorkspaceDisplay = display;
         _clientCertificates = clientCertificates;

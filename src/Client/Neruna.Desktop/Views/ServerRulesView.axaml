@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:l="using:Neruna.Desktop"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mail="using:Neruna.Core.Mail"
              xmlns:vm="using:Neruna.Desktop.ViewModels"
              x:Class="Neruna.Desktop.Views.ServerRulesView"
              x:DataType="vm:ServerRulesViewModel">
@@ -22,8 +23,10 @@
 
   <StackPanel Spacing="8">
     <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-    <TextBlock Classes="subtle" TextWrapping="Wrap"
-               Text="{l:T 'Diese Regeln wendet der Mailserver auf neue Mails an – auch wenn Neruna geschlossen ist und auf allen Geräten gleich. Alle Bedingungen einer Regel müssen zutreffen.'}" />
+    <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{Binding Intro}" />
+
+    <TextBlock Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding ServerHasRules}"
+               Text="{l:T 'Tipp: Der Mailserver dieses Kontos kann selbst Regeln anwenden. Serverregeln laufen auch, wenn Neruna geschlossen ist.'}" />
 
     <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" MinWidth="0" />
     <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -71,11 +74,13 @@
         </StackPanel>
       </Border>
 
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0" IsVisible="{Binding IsOffered}">
         <Button Content="{l:T '+ Neue Regel'}" Command="{Binding NewRuleCommand}" IsEnabled="{Binding IsReady}" />
+        <Button Grid.Column="1" Content="{l:T 'Jetzt anwenden …'}" Command="{Binding ApplyNowCommand}" IsVisible="{Binding IsLocal}" IsEnabled="{Binding CanApplyNow}"
+                Margin="8,0,0,0" HorizontalAlignment="Left" ToolTip.Tip="{l:T 'Die gespeicherten Regeln auf die Mails anwenden, die schon im Posteingang liegen'}" />
         <Button Grid.Column="2" Content="{l:T 'Schliessen'}" Command="{Binding CloseCommand}" Margin="0,0,8,0" IsVisible="{Binding IsDialog}" />
         <Button Grid.Column="2" Content="{l:T 'Verwerfen'}" Command="{Binding DiscardCommand}" Margin="0,0,8,0" IsVisible="{Binding IsEmbedded}" IsEnabled="{Binding IsDirty}" />
-        <Button Grid.Column="3" Classes="accent" Content="{l:T 'Auf dem Server speichern'}" Command="{Binding SaveCommand}" />
+        <Button Grid.Column="3" Classes="accent" Content="{Binding SaveText}" Command="{Binding SaveCommand}" />
       </Grid>
     </StackPanel>
 
@@ -109,6 +114,19 @@
         </Grid>
         <CheckBox Content="{l:T 'Als gelesen markieren'}" IsChecked="{Binding MarkRead}" />
         <CheckBox Content="{l:T 'Kennzeichnen'}" IsChecked="{Binding Flag}" IsVisible="{Binding CanFlag}" />
+        <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding CanTag}">
+          <CheckBox Content="{l:T 'Mit Schlagwort versehen'}" IsChecked="{Binding SetTag}" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Tags}" SelectedItem="{Binding Tag}" IsEnabled="{Binding SetTag}" Margin="8,0,0,0" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="mail:MailTag">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" Background="{Binding Color, Converter={x:Static l:Converters.ColorBrush}}" />
+                  <TextBlock Text="{Binding Name}" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
         <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding CanForward}">
           <CheckBox Content="{l:T 'Weiterleiten an'}" IsChecked="{Binding Forward}" />
           <TextBox Grid.Column="1" Text="{Binding ForwardTo}" IsEnabled="{Binding Forward}" Margin="8,0,0,0" PlaceholderText="{l:T 'z. B. buchhaltung@firma.ch'}" />
