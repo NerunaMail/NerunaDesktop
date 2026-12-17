@@ -211,6 +211,117 @@ public class DavDiscoveryTests
     /// A DAV server where Anna has two calendar homes, is in Lea's write-proxy group (Apple/CalendarServer style) and
     /// reads the group "Team" as a proxy; Team also has an address book home.
     /// </summary>
+    [Fact]
+    public async Task Calendars_subscribed_on_the_server_are_read_from_their_source()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dav = new FakeSubscriptionServer();
+        var feeds = new FakeFeeds();
+        using var davHttp = new HttpClient(dav);
+        using var feedHttp = new HttpClient(feeds);
+        await using var env = await TestEnvironment.CreateAsync(services =>
+            services.AddSingleton<IProviderFactory<ICalendarProvider>>(sp => new CalDavProviderFactory(davHttp, sp.GetRequiredService<ICredentialStore>(), sp.GetRequiredService<ILoggerFactory>(), feedHttp)));
+        var connection = await env.AddAccountAsync(ServiceKind.Calendar, ProviderIds.CalDav, new DavSettings(new Uri("https://dav.example/cal/anna/"), "anna").ToDictionary());
+
+        // The file:// source and the one without address are not offered, the cached one is an ordinary calendar.
+        await env.Calendar.SyncConnectionAsync(connection, ct);
+        var calendars = await env.Calendar.GetCalendarsAsync(ct);
+        Assert.Equal(["Cache", "Ferien", "Persönlich"], calendars.Select(c => c.Name).Order());
+        var holidays = calendars.Single(c => c.Name == "Ferien");
+        Assert.True(holidays.IsReadOnly);
+        Assert.Equal("#FF8800", holidays.Color, ignoreCase: true);
+        Assert.Equal(["Sommerferien"], await TitlesAsync(env, holidays, ct));
+
+        // webcal:// is read over https, without the account's sign-in.
+        var asked = Assert.Single(feeds.Asked);
+        Assert.Equal("https://feeds.example/ferien.ics", asked.RequestUri!.AbsoluteUri);
+        Assert.Null(asked.Headers.Authorization);
+        Assert.DoesNotContain(dav.Asked, a => a.StartsWith("REPORT /cal/anna/ferien/", StringComparison.Ordinal));
+
+        // Changed there: changed here.
+        feeds.Title = "Herbstferien";
+        await env.Calendar.SyncConnectionAsync(connection, ct);
+        Assert.Equal(["Herbstferien"], await TitlesAsync(env, holidays, ct));
+
+        // The other server is down or sends something else: the events stay, the account's calendars are synchronized.
+        feeds.Status = HttpStatusCode.InternalServerError;
+        await env.Calendar.SyncConnectionAsync(connection, ct);
+        feeds.Status = HttpStatusCode.OK;
+        feeds.Title = null;
+        await env.Calendar.SyncConnectionAsync(connection, ct);
+        Assert.Equal(["Herbstferien"], await TitlesAsync(env, holidays, ct));
+    }
+
+    [Fact]
+    public async Task Without_a_client_for_feeds_subscriptions_are_not_offered()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient(new FakeSubscriptionServer());
+        await using var env = await TestEnvironment.CreateAsync(services =>
+            services.AddSingleton<IProviderFactory<ICalendarProvider>>(sp => new CalDavProviderFactory(http, sp.GetRequiredService<ICredentialStore>(), sp.GetRequiredService<ILoggerFactory>())));
+        var connection = await env.AddAccountAsync(ServiceKind.Calendar, ProviderIds.CalDav, new DavSettings(new Uri("https://dav.example/cal/anna/"), "anna").ToDictionary());
+        await env.Calendar.SyncConnectionAsync(connection, ct);
+        Assert.Equal(["Cache", "Persönlich"], (await env.Calendar.GetCalendarsAsync(ct)).Select(c => c.Name).Order());
+    }
+
+    private static async Task<IEnumerable<string>> TitlesAsync(TestEnvironment env, CalendarInfo calendar, CancellationToken cancellationToken) =>
+        (await env.Calendar.GetOccurrencesAsync([calendar], new DateTimeOffset(2026, 7, 10, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 7, 11, 0, 0, 0, TimeSpan.Zero), cancellationToken)).Select(o => o.Summary).Distinct();
+
+    private sealed class FakeFeeds : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Asked { get; } = [];
+
+        public string? Title { get; set; } = "Sommerferien";
+
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request);
+            var content = Title is null ? "<html>Wartung</html>"
+                : $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VEVENT\r\nUID:ferien-1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20260706\r\nDTEND;VALUE=DATE:20260810\r\nSUMMARY:{Title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(content, Encoding.UTF8, "text/calendar") });
+        }
+    }
+
+    /// <summary>A calendar home as Nextcloud lists it: subscriptions are "subscribed" with their address in "source".</summary>
+    private sealed class FakeSubscriptionServer : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Asked.Add($"{request.Method.Method} {path}");
+            if (request.Method.Method != "PROPFIND")
+            {
+                return Task.FromResult(new HttpResponseMessage(request.Method == HttpMethod.Options ? HttpStatusCode.OK : HttpStatusCode.NotImplemented));
+            }
+
+            var listing = request.Headers.TryGetValues("Depth", out var d) && d.First() == "1";
+            var xml = path switch
+            {
+                "/cal/anna/" when listing => Resource(path, "<D:resourcetype><D:collection/></D:resourcetype>")
+                    + Resource(path + "personal/", "<D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>Persönlich</D:displayname>")
+                    + Resource(path + "ferien/", "<D:resourcetype><D:collection/><S:subscribed/></D:resourcetype><D:displayname>Ferien</D:displayname><I:calendar-color>#FF8800</I:calendar-color><S:source><D:href>webcal://feeds.example/ferien.ics</D:href></S:source>")
+                    + Resource(path + "cache/", "<D:resourcetype><D:collection/><C:calendar/><S:subscribed/></D:resourcetype><D:displayname>Cache</D:displayname><S:source><D:href>https://feeds.example/cache.ics</D:href></S:source>")
+                    + Resource(path + "datei/", "<D:resourcetype><D:collection/><S:subscribed/></D:resourcetype><D:displayname>Datei</D:displayname><S:source><D:href>file:///etc/passwd</D:href></S:source>")
+                    + Resource(path + "leer/", "<D:resourcetype><D:collection/><S:subscribed/></D:resourcetype><D:displayname>Leer</D:displayname>"),
+                _ when path.StartsWith("/cal/anna/", StringComparison.Ordinal) => Resource(path, "<D:resourcetype><D:collection/></D:resourcetype>"),
+                _ => null,
+            };
+            return Task.FromResult(xml is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage((HttpStatusCode)207)
+                {
+                    Content = new StringContent("<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:S=\"http://calendarserver.org/ns/\" xmlns:I=\"http://apple.com/ns/ical/\">"
+                        + xml + "</D:multistatus>", Encoding.UTF8, "application/xml"),
+                });
+        }
+
+        private static string Resource(string href, string props) => $"<D:response><D:href>{href}</D:href><D:propstat><D:prop>{props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>";
+    }
+
     private sealed class FakeDelegationServer : HttpMessageHandler
     {
         public List<string> Asked { get; } = [];

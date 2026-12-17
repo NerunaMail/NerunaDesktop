@@ -528,6 +528,55 @@ internal sealed partial class QuickActionsViewModel(QuickActionService service, 
         await SaveStampsAsync();
     }
 
+    /// <summary>The picture being made into a stamp; null: none.</summary>
+    [ObservableProperty]
+    public partial ImageStampEditor? ImageStamp { get; set; }
+
+    /// <summary>Why the chosen file gave no stamp.</summary>
+    [ObservableProperty]
+    public partial string? StampError { get; set; }
+
+    [RelayCommand]
+    private async Task AddImageStampAsync()
+    {
+        StampError = null;
+        if (await files.PickFileAsync(T("Bild für den Stempel wählen"), T("Bilder und PDF"), StampImages.Patterns) is { } path)
+        {
+            await OpenImageStampAsync(path);
+        }
+    }
+
+    internal async Task OpenImageStampAsync(string path)
+    {
+        StampPicture? picture = null;
+        try
+        {
+            var data = await File.ReadAllBytesAsync(path);
+            picture = await Task.Run(() => StampImages.Load(data));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StampError = ex.Message;
+            return;
+        }
+
+        if (picture is null)
+        {
+            StampError = T("Die Datei ist kein Bild, das Neruna lesen kann.");
+            return;
+        }
+
+        ImageStamp = new ImageStampEditor(picture, T("Unterschrift"), async stamp =>
+        {
+            ImageStamp = null;
+            if (stamp is not null)
+            {
+                Stamps.Add(NewStampEditor(stamp));
+                await SaveStampsAsync();
+            }
+        });
+    }
+
     private async Task SaveStampsAsync()
     {
         if (!_loadingStamps)
@@ -628,10 +677,21 @@ internal sealed partial class StampEditor(PdfStamp stamp, Func<StampEditor, Task
 
     public static IReadOnlyList<string> Colors => QuickActionService.Colors;
 
+    /// <summary>A picture (signature) instead of text: name and width only.</summary>
+    public bool IsImage => stamp.IsImage;
+
+    public Avalonia.Media.Imaging.Bitmap? Image { get; } = StampImages.FromStored(stamp.Image) is { } picture ? StampImages.ToBitmap(picture) : null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WidthText))]
+    public partial double Width { get; set; } = stamp.Width;
+
+    public string WidthText => F("{0} mm", Math.Round(Width));
+
     [RelayCommand]
     private Task Remove() => remove(this);
 
-    public PdfStamp ToStamp() => new(Id, string.IsNullOrWhiteSpace(Text) ? T("Stempel") : Text.Trim(), Color, WithName, WithDate);
+    public PdfStamp ToStamp() => new(Id, string.IsNullOrWhiteSpace(Text) ? T("Stempel") : Text.Trim(), Color, WithName, WithDate, stamp.Image, Math.Round(Width));
 }
 
 /// <summary>Editing one quick action: the button, when it shows, what it does.</summary>

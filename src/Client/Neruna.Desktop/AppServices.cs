@@ -100,7 +100,8 @@ internal static class AppServices
             options.ProtocolLog ? Path.Combine(options.LogDirectory, "protocol") : null,
             sessions: sp.GetRequiredService<ImapSessionPool>()));
         services.AddSingleton<IProviderFactory<ICalendarProvider>>(sp => new CalDavProviderFactory(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient("dav"), sp.GetRequiredService<ICredentialStore>(), sp.GetRequiredService<ILoggerFactory>()));
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient("dav"), sp.GetRequiredService<ICredentialStore>(), sp.GetRequiredService<ILoggerFactory>(),
+            feeds: sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IProviderFactory<IContactProvider>>(sp => new CardDavProviderFactory(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("dav"), sp.GetRequiredService<ICredentialStore>(), sp.GetRequiredService<ILoggerFactory>()));
         // Nextcloud Talk as a chat of a Nextcloud account (switched on in the chat page).

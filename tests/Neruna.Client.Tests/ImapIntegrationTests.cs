@@ -90,6 +90,54 @@ public class ImapIntegrationTests
     }
 
     [Fact]
+    public async Task Attachments_are_removed_from_a_received_mail_one_after_the_other()
+    {
+        Assert.SkipWhen(Host is null, "NERUNA_TEST_IMAP_HOST not set");
+        var ct = TestContext.Current.CancellationToken;
+        await using var env = await TestEnvironment.CreateAsync();
+        var credentials = env.Get<ICredentialStore>();
+        var controller = new MailController(env.Accounts, env.MailStore, new ProviderRegistry([new ImapProviderFactory(credentials, NullLoggerFactory.Instance)], [], []), NullLogger<MailController>.Instance);
+        var settings = new ImapSettings(Host!, 3143, SocketSecurity.None, Host!, 3025, SocketSecurity.None, "anna@example.com");
+        var connection = new ServiceConnection(Guid.NewGuid(), ServiceKind.Mail, ProviderIds.Imap, settings.ToDictionary());
+        await credentials.SetSecretAsync(connection.Id, "geheim", ct);
+        await env.Accounts.SaveAccountAsync(new Account(Guid.NewGuid(), "Anna", "anna@example.com", [connection]), ct);
+
+        var body = new BodyBuilder { TextBody = "Grüezi", HtmlBody = "<html><body><p>Grüezi</p></body></html>" };
+        body.Attachments.Add("a.pdf", new byte[5000]);
+        body.Attachments.Add("b.pdf", new byte[5000]);
+        var subject = "Anhänge " + Guid.NewGuid().ToString("N")[..8];
+        var message = new MimeMessage { Subject = subject, Body = body.ToMessageBody() };
+        message.From.Add(new MailboxAddress("Anna", "anna@example.com"));
+        message.To.Add(new MailboxAddress("Anna", "anna@example.com"));
+        await controller.SendAsync(connection, message, ct);
+        await controller.SyncAllAsync(ct);
+        var inbox = (await controller.GetFoldersAsync(connection.Id, ct)).Single(f => f.Role == FolderRole.Inbox);
+        var first = Assert.Single(await controller.GetMessagesAsync(inbox, cancellationToken: ct), m => m.Subject == subject);
+        await controller.SetFlagsAsync(connection, inbox, [first.RemoteId], MessageFlags.Flagged | MessageFlags.Forwarded, add: true, ct);
+
+        var current = first;
+        foreach (var name in new[] { "a.pdf", "b.pdf" })
+        {
+            var shown = await controller.GetMessageAsync(connection, inbox, current.RemoteId, ct);
+            var part = MessageContent.From(shown).Attachments.Single(a => MessageContent.FileNameOf(a) == name);
+            current = await controller.RemoveAttachmentsAsync(connection, inbox, current, shown, [part], ct);
+        }
+
+        await controller.SyncAllAsync(ct);
+        var last = Assert.Single(await controller.GetMessagesAsync(inbox, cancellationToken: ct), m => m.Subject == subject);
+        Assert.Equal(first.MessageId, last.MessageId);
+        Assert.Equal(first.Date, last.Date);
+        Assert.Equal(MessageFlags.Flagged | MessageFlags.Forwarded, last.Flags);
+        Assert.False(last.HasAttachments);
+        var result = await controller.GetMessageAsync(connection, inbox, last.RemoteId, ct);
+        Assert.Empty(MessageContent.From(result).Attachments);
+        Assert.Equal(2, result.HtmlBody!.Split("neruna-removed-attachments").Length);
+        Assert.Contains("a.pdf", result.TextBody, StringComparison.Ordinal);
+        Assert.Contains("b.pdf", result.TextBody, StringComparison.Ordinal);
+        Assert.Contains("Grüezi", result.TextBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Messages_move_to_another_account_with_flags_and_content()
     {
         Assert.SkipWhen(Host is null, "NERUNA_TEST_IMAP_HOST not set");

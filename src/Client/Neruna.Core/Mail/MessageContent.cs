@@ -183,7 +183,14 @@ public sealed partial class MessageContent
     public static string? ContentIdOf(string? src) =>
         src is not null && src.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) ? Uri.UnescapeDataString(src[4..]).Trim('<', '>') : null;
 
-    /// <summary>File name shown for an attachment.</summary>
+    /// <summary>The parts that hold the text of a mail: the HTML and the plain text version, where there is one.</summary>
+    internal static (TextPart? Html, TextPart? Text) BodyPartsOf(MimeEntity body)
+    {
+        var walker = new Walker();
+        walker.Visit(body);
+        return (walker.HtmlBody, walker.TextBody);
+    }
+
     /// <summary>The attachment's name as shown and saved – without invisible characters that could disguise its type.</summary>
     public static string FileNameOf(MimeEntity entity) => Security.OpenedAttachments.CleanName(entity switch
     {

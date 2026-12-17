@@ -40,7 +40,8 @@ internal sealed record DavFlavor(
 }
 
 /// <param name="SharedBy">Found in another principal's home (delegation, group): whose; null for the user's own.</param>
-internal sealed record DavCollection(Uri Url, string Name, string? Color, bool IsReadOnly, CalendarContent Content, string? SharedBy = null);
+/// <param name="Source">An internet calendar subscribed on the server (Nextcloud, iCloud): where its events are read from; null for a calendar of the server.</param>
+internal sealed record DavCollection(Uri Url, string Name, string? Color, bool IsReadOnly, CalendarContent Content, string? SharedBy = null, Uri? Source = null);
 
 internal sealed record DavItem(string RemoteId, string? ETag, string Data);
 
@@ -72,6 +73,8 @@ internal sealed class DavCollectionService(DavClient client, Uri startUrl, DavFl
     private static readonly XName CurrentUserPrincipal = DavNames.Dav + "current-user-principal";
     private static readonly XName Privileges = DavNames.Dav + "current-user-privilege-set";
     private static readonly XName CalendarColor = DavNames.Apple + "calendar-color";
+    private static readonly XName Subscribed = DavNames.CalendarServer + "subscribed";
+    private static readonly XName SubscriptionSource = DavNames.CalendarServer + "source";
     private static readonly XName SupportedComponents = DavNames.CalDav + "supported-calendar-component-set";
     private static readonly XName Principal = DavNames.Dav + "principal";
     private static readonly XName GroupMembership = DavNames.Dav + "group-membership";
@@ -430,18 +433,43 @@ internal sealed class DavCollectionService(DavClient client, Uri startUrl, DavFl
     private async Task<IReadOnlyList<DavCollection>> ListAsync(Uri url, int depth, CancellationToken cancellationToken)
     {
         // Listing a home (depth 1) identifies as Thunderbird-compatible, so SOGo includes subscribed calendars.
-        var listing = await client.PropfindAsync(url, depth, [ResourceType, DisplayName, CalendarColor, SupportedComponents, Privileges], cancellationToken,
+        var listing = await client.PropfindAsync(url, depth, [ResourceType, DisplayName, CalendarColor, SupportedComponents, Privileges, .. SubscriptionProperties], cancellationToken,
             depth == 1 ? DavClient.ListingUserAgent : null);
 
         return listing.Resources
-            .Where(r => r.HasResourceType(flavor.CollectionType))
+            .Select(r => (Resource: r, Source: SourceOf(r)))
+            .Where(r => r.Source is not null || r.Resource.HasResourceType(flavor.CollectionType))
             .Select(r => new DavCollection(
-                EnsureTrailingSlash(r.Href),
-                r.Text(DisplayName) ?? Uri.UnescapeDataString(r.Href.Segments.Last().TrimEnd('/')),
-                ParseColor(r.Text(CalendarColor)),
-                IsReadOnly(r),
-                ContentOf(r)))
+                EnsureTrailingSlash(r.Resource.Href),
+                r.Resource.Text(DisplayName) ?? Uri.UnescapeDataString(r.Resource.Href.Segments.Last().TrimEnd('/')),
+                ParseColor(r.Resource.Text(CalendarColor)),
+                r.Source is not null || IsReadOnly(r.Resource),
+                r.Source is not null ? CalendarContent.Events : ContentOf(r.Resource),
+                Source: r.Source))
             .ToList();
+    }
+
+    private XName[] SubscriptionProperties => flavor == DavFlavor.CalDav ? [SubscriptionSource] : [];
+
+    /// <summary>
+    /// A calendar subscribed on the server from the internet: the server keeps only its address (CalendarServer
+    /// "subscribed" with "source"), the client reads the events there. Only web addresses – never a file of this
+    /// computer, whatever the server says. One the server also serves as a calendar of its own is read from the server.
+    /// </summary>
+    private Uri? SourceOf(DavResource resource)
+    {
+        if (flavor != DavFlavor.CalDav || !resource.HasResourceType(Subscribed) || resource.HasResourceType(flavor.CollectionType))
+        {
+            return null;
+        }
+
+        var address = HrefsOf(resource, SubscriptionSource).FirstOrDefault()?.OriginalString ?? resource.Text(SubscriptionSource)?.Trim();
+        if (address?.StartsWith("webcal", StringComparison.OrdinalIgnoreCase) == true && address.IndexOf("://", StringComparison.Ordinal) is > 0 and var scheme)
+        {
+            address = "https" + address[scheme..];
+        }
+
+        return Uri.TryCreate(address, UriKind.Absolute, out var source) && source.Scheme is "https" or "http" ? source : null;
     }
 
     private const char CTagSeparator = '\n';

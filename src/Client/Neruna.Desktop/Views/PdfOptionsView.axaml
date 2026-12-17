@@ -33,22 +33,67 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:StampEditor">
               <Grid ColumnDefinitions="220,Auto,Auto,Auto,*" Margin="0,0,0,6">
-                <TextBox Text="{Binding Text}" />
-                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:StampEditor.Colors}" SelectedItem="{Binding Color}" Margin="8,0,0,0" VerticalAlignment="Center">
+                <TextBox Text="{Binding Text}" VerticalAlignment="Center" />
+                <!-- A picture: how it looks and how wide it gets -->
+                <StackPanel Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="10" Margin="8,0,0,0" IsVisible="{Binding IsImage}">
+                  <Border Background="White" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="4" Width="110" Height="40">
+                    <Image Source="{Binding Image}" Stretch="Uniform" StretchDirection="DownOnly" />
+                  </Border>
+                  <Slider Width="130" Minimum="10" Maximum="180" Value="{Binding Width}" VerticalAlignment="Center" Margin="0,-8" ToolTip.Tip="{l:T 'Breite im PDF'}"
+                          AutomationProperties.Name="{l:T 'Breite im PDF'}" />
+                  <TextBlock Text="{Binding WidthText}" Width="52" VerticalAlignment="Center" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" IsVisible="{Binding !IsImage}" ItemsSource="{x:Static vm:StampEditor.Colors}" SelectedItem="{Binding Color}" Margin="8,0,0,0" VerticalAlignment="Center">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="sys:String">
                       <Border Width="28" Height="16" CornerRadius="3" Background="{Binding Converter={x:Static l:Converters.ColorBrush}}" />
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-                <CheckBox Grid.Column="2" Content="{l:T 'Name'}" IsChecked="{Binding WithName}" Margin="14,0,0,0" />
-                <CheckBox Grid.Column="3" Content="{l:T 'Datum'}" IsChecked="{Binding WithDate}" Margin="10,0,0,0" />
+                <CheckBox Grid.Column="2" IsVisible="{Binding !IsImage}" Content="{l:T 'Name'}" IsChecked="{Binding WithName}" Margin="14,0,0,0" />
+                <CheckBox Grid.Column="3" IsVisible="{Binding !IsImage}" Content="{l:T 'Datum'}" IsChecked="{Binding WithDate}" Margin="10,0,0,0" />
                 <Button Grid.Column="4" Content="{l:T 'Entfernen'}" Command="{Binding RemoveCommand}" HorizontalAlignment="Left" Margin="10,0,0,0" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Content="{l:T 'Stempel hinzufügen'}" Command="{Binding AddStampCommand}" HorizontalAlignment="Left" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="{l:T 'Stempel hinzufügen'}" Command="{Binding AddStampCommand}" />
+          <Button Content="{l:T 'Stempel aus Bild …'}" Command="{Binding AddImageStampCommand}"
+                  ToolTip.Tip="{l:T 'Zum Beispiel eine eingescannte Unterschrift: Das Papier wird durchsichtig, nur die Schrift kommt ins PDF.'}" />
+        </StackPanel>
+        <TextBlock Classes="error" Text="{Binding StampError}" TextWrapping="Wrap" IsVisible="{Binding StampError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <!-- A picture becomes a stamp: on grey, so that what is transparent shows -->
+        <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,4,0,0"
+                IsVisible="{Binding ImageStamp, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="10" DataContext="{Binding ImageStamp}" x:DataType="vm:ImageStampEditor">
+            <TextBlock Text="{l:T 'Stempel aus Bild'}" FontWeight="SemiBold" />
+            <Border Background="#D9E2EC" CornerRadius="4" Padding="16" Height="180" HorizontalAlignment="Stretch">
+              <Image Source="{Binding Preview}" Stretch="Uniform" StretchDirection="DownOnly" />
+            </Border>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+              <TextBlock Text="{l:T 'Name'}" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding Name}" Width="260" HorizontalAlignment="Left" />
+              <TextBlock Grid.Row="1" Text="{l:T 'Breite im PDF'}" VerticalAlignment="Center" />
+              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                <Slider Width="260" Minimum="10" Maximum="180" Value="{Binding Width}" VerticalAlignment="Center" Margin="0,-8" AutomationProperties.Name="{l:T 'Breite im PDF'}" />
+                <TextBlock Text="{Binding WidthText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <CheckBox Grid.Row="2" Content="{l:T 'Papier entfernen'}" IsChecked="{Binding RemovesPaper}" />
+              <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10" IsEnabled="{Binding RemovesPaper}">
+                <Slider Width="260" Minimum="0" Maximum="1" Value="{Binding Strength}" VerticalAlignment="Center" Margin="0,-8" AutomationProperties.Name="{l:T 'Papier entfernen'}" />
+                <TextBlock Classes="subtle" FontSize="12" Text="{l:T 'Nach rechts: auch Schatten und Flecken'}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                       Text="{l:T 'Das Bild bleibt auf diesem Gerät: Es kommt weder in die Sicherung der Einstellungen noch in exportierte oder freigegebene Schnellaktionen.'}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{l:T 'Stempel speichern'}" Command="{Binding SaveCommand}" />
+              <Button Content="{l:T 'Drehen'}" Command="{Binding TurnCommand}" />
+              <Button Content="{l:T 'Abbrechen'}" Command="{Binding CancelCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
 
       <!-- Security: passwords for PDF attachments -->

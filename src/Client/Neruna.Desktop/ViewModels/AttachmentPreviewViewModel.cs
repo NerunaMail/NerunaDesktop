@@ -47,6 +47,16 @@ internal sealed partial class PreviewPage(int index, Bitmap image, double pointW
 
     [ObservableProperty]
     public partial Bitmap Image { get; set; } = image;
+
+    /// <summary>The page's text, once the mouse was over it; null: not read yet.</summary>
+    public PdfPageText? Text { get; set; }
+
+    /// <summary>What is selected on the page (or being marked), drawn over it.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<PdfArea>? Selection { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectionColor { get; set; } = AttachmentPreviewViewModel.SelectionBlue;
 }
 
 /// <summary>
@@ -131,7 +141,8 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
     private void ResetZoom() => Zoom = 1;
 
     // ── Stamping: a click on a page writes the stamp into a copy of the PDF and shows that page anew (as it will be
-    //    saved); "Übernehmen" keeps it, another click moves it. ──
+    //    saved). A stamp is kept at once and the mode ends ("Rückgängig" takes it back); own text, and the stamp of a
+    //    quick action (which goes on from there), are confirmed first, and another click moves them. ──
 
     /// <summary>The stamps to choose from ("Stempeln" menu).</summary>
     public ObservableCollection<PdfStamp> Stamps { get; } = [];
@@ -141,12 +152,34 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
 
     /// <summary>The stamp being placed (the bar with the hint shows).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStamping), nameof(StampHint))]
+    [NotifyPropertyChangedFor(nameof(IsStamping), nameof(StampHint), nameof(CanEdit), nameof(IsPlacingImage), nameof(ShowsApply), nameof(CancelLabel))]
     public partial PdfStamp? ActiveStamp { get; set; }
+
+    /// <summary>A stamp with a picture is being placed: the bar has a slider for its width.</summary>
+    public bool IsPlacingImage => ActiveStamp is { IsImage: true };
+
+    /// <summary>The width of the picture being placed, in millimetres; starts with the stamp's own.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StampWidthText))]
+    public partial double StampWidth { get; set; } = 50;
+
+    public string StampWidthText => F("{0} mm", Math.Round(StampWidth));
+
+    partial void OnStampWidthChanged(double value) => _ = RedrawAsync();
+
+    /// <summary>The picture of the stamp being placed.</summary>
+    public StampPicture? StampPicture { get; private set; }
+
+    /// <summary>The same for the screen (at the mouse).</summary>
+    public Bitmap? StampBitmap { get; private set; }
+
+    private const double PointsPerMillimetre = 72 / 25.4;
+
+    public double StampPoints => StampWidth * PointsPerMillimetre;
 
     /// <summary>Own text being placed ("Text"): the bar has a field for it, size and colour.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStamping), nameof(StampHint))]
+    [NotifyPropertyChangedFor(nameof(IsStamping), nameof(StampHint), nameof(CanEdit), nameof(ShowsApply), nameof(CancelLabel))]
     public partial bool IsAddingText { get; set; }
 
     /// <summary>A stamp or text is being placed: clicks on a page place it.</summary>
@@ -165,34 +198,35 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
 
     public static IReadOnlyList<float> TextSizes { get; } = [8, 9, 10, 11, 12, 14, 16, 20, 24];
 
-    // Where the text was clicked: changing it, its size or colour shows it there again.
-    private (PreviewPage Page, double X, double Y)? _textAt;
+    // Where was clicked: changing the text, its size or colour, or the picture's width shows it there again.
+    private (PreviewPage Page, double X, double Y)? _placedAt;
 
-    partial void OnTextContentChanged(string value) => _ = RedrawTextAsync();
+    partial void OnTextContentChanged(string value) => _ = RedrawAsync();
 
-    partial void OnTextColorChanged(string value) => _ = RedrawTextAsync();
+    partial void OnTextColorChanged(string value) => _ = RedrawAsync();
 
-    partial void OnTextSizeChanged(float value) => _ = RedrawTextAsync();
+    partial void OnTextSizeChanged(float value) => _ = RedrawAsync();
 
     [RelayCommand]
     private void StartText()
     {
-        if (!CanStamp)
+        if (!CanStamp || IsWriting)
         {
             return;
         }
 
+        StopMarking();
         RestorePlaced();
         ActiveStamp = null;
-        _textAt = null;
+        _placedAt = null;
         IsAddingText = true;
     }
 
-    private int _textVersion;
+    private int _placeVersion;
 
-    private async Task RedrawTextAsync()
+    private async Task RedrawAsync()
     {
-        if (IsAddingText && _textAt is { } at)
+        if ((IsAddingText || IsPlacingImage) && _placedAt is { } at)
         {
             await PlaceAsync(at.Page, at.X, at.Y);
         }
@@ -215,12 +249,15 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
 
     /// <summary>Opened by a quick action: the buttons say "Weiter" and "Abbrechen".</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ApplyLabel), nameof(CancelLabel))]
+    [NotifyPropertyChangedFor(nameof(ApplyLabel), nameof(CancelLabel), nameof(CanEdit), nameof(ShowsApply))]
     public partial bool IsForAction { get; set; }
 
     public string ApplyLabel => IsForAction ? T("Weiter") : T("Übernehmen");
 
-    public string CancelLabel => IsForAction ? T("Aktion abbrechen") : T("Verwerfen");
+    public string CancelLabel => IsForAction ? T("Aktion abbrechen") : IsAddingText ? T("Verwerfen") : T("Abbrechen");
+
+    /// <summary>Something to confirm: own text, or the stamp of a quick action. A stamp set by hand is kept with the click.</summary>
+    public bool ShowsApply => IsAddingText || IsForAction;
 
     private byte[]? _placed;
     private (PreviewPage Page, Bitmap Original)? _placedOn;
@@ -229,15 +266,28 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
     [RelayCommand]
     private void StartStamp(PdfStamp? stamp)
     {
-        if (stamp is null || !CanStamp)
+        if (stamp is null || !CanStamp || IsWriting)
         {
             return;
         }
 
+        StopMarking();
         RestorePlaced();
+        _placedAt = null;
+        StampPicture = Infrastructure.StampImages.FromStored(stamp.Image);
+        StampBitmap = StampPicture is null ? null : Infrastructure.StampImages.ToBitmap(StampPicture);
+        if (stamp.IsImage)
+        {
+            StampWidth = _stampWidths.GetValueOrDefault(stamp.Id, stamp.Width);
+        }
+
+        IsAddingText = false;
         ActiveStamp = stamp;
         _ = LoadStampNameAsync();
     }
+
+    // The width last used for a picture in this preview: undone and set again, it keeps its size.
+    private readonly Dictionary<Guid, double> _stampWidths = [];
 
     private string? _stampName;
 
@@ -262,7 +312,7 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
         Func<bool> stillWanted;
         if (IsAddingText)
         {
-            _textAt = (page, x, y);
+            _placedAt = (page, x, y);
             if (string.IsNullOrWhiteSpace(TextContent))
             {
                 RestorePlaced(); // the position is kept; the text follows as it is typed
@@ -270,9 +320,22 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
             }
 
             var mark = new PdfTextMark(page.Index, x, y, TextContent, TextColor, TextSize);
-            var version = ++_textVersion;
+            var version = ++_placeVersion;
             edit = () => PdfPages.AddText(data, mark);
-            stillWanted = () => IsAddingText && version == _textVersion;
+            stillWanted = () => IsAddingText && version == _placeVersion;
+        }
+        else if (ActiveStamp is { IsImage: true } image)
+        {
+            if (StampPicture is not { } picture)
+            {
+                return;
+            }
+
+            _placedAt = (page, x, y);
+            var mark = new PdfImageMark(page.Index, x, y, picture.Pixels, picture.Width, picture.Height, StampPoints);
+            var version = ++_placeVersion;
+            edit = () => PdfPages.AddImage(data, mark);
+            stillWanted = () => ActiveStamp == image && version == _placeVersion;
         }
         else if (ActiveStamp is { } stamp)
         {
@@ -288,7 +351,7 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
 
         try
         {
-            var (stamped, image) = await Task.Run(() =>
+            var (stamped, rendered) = await Task.Run(() =>
             {
                 var result = edit();
                 return (result, PdfPages.Render(result, page.Index, 1, PdfWidth).Pages[0]);
@@ -300,9 +363,15 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
 
             RestorePlaced();
             _placedOn = (page, page.Image);
-            page.Image = ToBitmap(image);
+            page.Image = ToBitmap(rendered);
             _placed = stamped;
             HasPlacedStamp = true;
+            if (ActiveStamp is { } set && _forAction is null)
+            {
+                _stampWidths[set.Id] = StampWidth;
+                ApplyStamp();
+                IsForAction = false;
+            }
         }
         catch (PdfPreviewException)
         {
@@ -313,19 +382,22 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasPlacedStamp))]
     private void ApplyStamp()
     {
-        if (_placed is null)
+        if (_placed is null || _placedOn is not { } on)
         {
             return;
         }
 
+        Remember(on.Page);
+        on.Page.Text = null; // there may be more text on it now
         _data = _placed;
+        _ = ReadTextAsync(on.Page);
         _placed = null;
         _placedOn = null; // the page keeps the stamped picture
         HasPlacedStamp = false;
         ActiveStamp = null;
         IsAddingText = false;
         TextContent = string.Empty;
-        _textAt = null;
+        _placedAt = null;
         IsStamped = true;
         _forAction?.TrySetResult(_data);
         _forAction = null;
@@ -337,7 +409,7 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
         RestorePlaced();
         ActiveStamp = null;
         IsAddingText = false;
-        _textAt = null;
+        _placedAt = null;
         _forAction?.TrySetResult(null);
         _forAction = null;
     }
@@ -478,6 +550,7 @@ internal sealed partial class AttachmentPreviewViewModel : ObservableObject
         {
             IsBusy = false;
             OnPropertyChanged(nameof(CanStamp));
+            OnPropertyChanged(nameof(CanEdit));
         }
     }
 

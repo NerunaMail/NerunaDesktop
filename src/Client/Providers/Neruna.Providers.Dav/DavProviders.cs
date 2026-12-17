@@ -130,14 +130,70 @@ internal sealed class CalDavCalendarProvider : DavProviderBase, ICalendarProvide
     {
         ArgumentNullException.ThrowIfNull(url);
         var collection = await (await ServiceAsync(cancellationToken)).GetCollectionAsync(url.IsAbsoluteUri ? url : new Uri(Settings.Url, url), cancellationToken);
-        return collection is { Content: not CalendarContent.None }
+        return collection is not null && IsOffered(collection)
             ? new CalendarInfo(ConnectionId, collection.Url.AbsoluteUri, collection.Name, collection.Color, collection.IsReadOnly, Content: collection.Content)
             : null;
     }
 
-    internal CalDavCalendarProvider(Guid connectionId, DavSettings settings, HttpClient http, ICredentialStore credentials, ILogger logger)
+    private readonly HttpClient? _feeds;
+    private readonly ILogger _logger;
+
+    // Subscriptions found by the last discovery: where each is read from (null: a calendar of the server).
+    private readonly Dictionary<string, Uri?> _sources = new(StringComparer.Ordinal);
+
+    /// <param name="feeds">Reads subscribed internet calendars (follows redirects, no sign-in); null: they are not offered.</param>
+    internal CalDavCalendarProvider(Guid connectionId, DavSettings settings, HttpClient http, ICredentialStore credentials, ILogger logger, HttpClient? feeds = null)
         : base(connectionId, settings, DavFlavor.CalDav, http, credentials, logger)
     {
+        _feeds = feeds;
+        _logger = logger;
+    }
+
+    private bool IsOffered(DavCollection collection)
+    {
+        _sources[collection.Url.AbsoluteUri] = collection.Source;
+        return collection.Content != CalendarContent.None && (collection.Source is null || _feeds is not null);
+    }
+
+    // The state of a subscription, so that a calendar's kind is known without asking the server.
+    private const string FeedState = "feed:";
+
+    private async Task<Uri?> SourceOfAsync(CalendarInfo calendar, CancellationToken cancellationToken)
+    {
+        if (_feeds is null)
+        {
+            return null;
+        }
+
+        if (!_sources.TryGetValue(calendar.RemoteId, out var source))
+        {
+            if (calendar.SyncState is { } state && !state.StartsWith(FeedState, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            source = (await (await ServiceAsync(cancellationToken)).GetCollectionAsync(new Uri(calendar.RemoteId), cancellationToken))?.Source;
+            _sources[calendar.RemoteId] = source;
+        }
+
+        return source;
+    }
+
+    private async Task<CalendarSyncResult> SyncFeedAsync(CalendarInfo calendar, Uri source, IReadOnlyDictionary<string, string?> knownVersions, CancellationToken cancellationToken)
+    {
+        var state = calendar.SyncState?.StartsWith(FeedState, StringComparison.Ordinal) == true ? calendar.SyncState[FeedState.Length..] : null;
+        try
+        {
+            await using var feed = new Ics.IcsCalendarProvider(ConnectionId, source, calendar.Name, _feeds!);
+            var result = await feed.SyncCalendarAsync(calendar with { SyncState = state }, knownVersions, cancellationToken);
+            return result with { NewSyncState = FeedState + result.NewSyncState };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // Someone else's server: the account's own calendars must not wait for it. What is stored stays; tried again at the next sync.
+            _logger.LogInformation("The subscribed calendar {Calendar} could not be read: {Error}", calendar.Name, ex.Message);
+            return new CalendarSyncResult(FeedState + state, IsFullResync: false, [], []);
+        }
     }
 
     public CalendarProviderCapabilities Capabilities => CalendarProviderCapabilities.Write;
@@ -156,7 +212,7 @@ internal sealed class CalDavCalendarProvider : DavProviderBase, ICalendarProvide
             ? F("Kalender-Ordner {0} · angemeldet als {1}", home.AbsoluteUri, Settings.Username)
             : F("Nur die eingetragene Adresse {0} (kein Kalender-Ordner gefunden) · angemeldet als {1}", Settings.Url.AbsoluteUri, Settings.Username);
         return collections
-            .Where(c => c.Content != CalendarContent.None)
+            .Where(IsOffered)
             .Select(c => new CalendarInfo(ConnectionId, c.Url.AbsoluteUri, c.Name, c.Color, c.IsReadOnly, Content: c.Content, SharedBy: c.SharedBy,
                 IsDefault: service.DefaultCalendar is { } standard && SamePath(c.Url, standard)))
             .ToList();
@@ -168,6 +224,11 @@ internal sealed class CalDavCalendarProvider : DavProviderBase, ICalendarProvide
     public async Task<CalendarSyncResult> SyncCalendarAsync(CalendarInfo calendar, IReadOnlyDictionary<string, string?> knownVersions, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(calendar);
+        if (await SourceOfAsync(calendar, cancellationToken) is { } source)
+        {
+            return await SyncFeedAsync(calendar, source, knownVersions, cancellationToken);
+        }
+
         var result = await (await ServiceAsync(cancellationToken)).SyncAsync(new Uri(calendar.RemoteId), calendar.SyncState, knownVersions, cancellationToken);
         return new CalendarSyncResult(result.State, false, result.Changed.Select(i => new CalendarObject(i.RemoteId, i.ETag, i.Data)).ToList(), result.Removed);
     }
@@ -227,7 +288,8 @@ internal sealed class CardDavContactProvider : DavProviderBase, IContactProvider
 }
 
 /// <param name="http">Must not follow redirects automatically (see <see cref="DavClient"/>).</param>
-public sealed class CalDavProviderFactory(HttpClient http, ICredentialStore credentials, ILoggerFactory loggerFactory) : IProviderFactory<ICalendarProvider>
+/// <param name="feeds">An ordinary client for calendars subscribed on the server from the internet; null: those are not offered.</param>
+public sealed class CalDavProviderFactory(HttpClient http, ICredentialStore credentials, ILoggerFactory loggerFactory, HttpClient? feeds = null) : IProviderFactory<ICalendarProvider>
 {
     public string ProviderId => ProviderIds.CalDav;
 
@@ -236,7 +298,7 @@ public sealed class CalDavProviderFactory(HttpClient http, ICredentialStore cred
     public ICalendarProvider Create(ServiceConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        return new CalDavCalendarProvider(connection.Id, DavSettings.FromDictionary(connection.Settings), DavHttp.For(http, connection.Settings), credentials, loggerFactory.CreateLogger<CalDavCalendarProvider>());
+        return new CalDavCalendarProvider(connection.Id, DavSettings.FromDictionary(connection.Settings), DavHttp.For(http, connection.Settings), credentials, loggerFactory.CreateLogger<CalDavCalendarProvider>(), feeds);
     }
 
     public IReadOnlyDictionary<string, string>? SettingsFromDiscovery(MailProviderConfig config, string emailAddress) =>

@@ -15,6 +15,11 @@ public sealed record PdfStampMark(int Page, double X, double Y, string Title, IR
 /// <summary>Own text written into a PDF page; <paramref name="X"/>/<paramref name="Y"/> is its top left corner (0 – 1 of the page as shown).</summary>
 public sealed record PdfTextMark(int Page, double X, double Y, string Text, string Color, float Size);
 
+/// <summary>A picture written into a PDF page (a scanned signature), centred on <paramref name="X"/>/<paramref name="Y"/> (0 – 1 of the page as shown).</summary>
+/// <param name="Pixels">BGRA, not premultiplied, without padding between the lines.</param>
+/// <param name="Points">How wide it gets on the page, in points.</param>
+public sealed record PdfImageMark(int Page, double X, double Y, byte[] Pixels, int PixelWidth, int PixelHeight, double Points);
+
 public static partial class PdfPages
 {
     // The stamp's measures in points – public for the preview that follows the mouse while placing it.
@@ -40,7 +45,52 @@ public static partial class PdfPages
         return Edit(pdf, mark.Page, (document, page) => DrawText(document, page, mark));
     }
 
-    private static byte[] Edit(byte[] pdf, int pageIndex, Action<IntPtr, IntPtr> draw)
+    /// <summary>The PDF with the picture on its page, as a new file; transparent parts let the page through.</summary>
+    /// <exception cref="PdfPreviewException">The PDF cannot be read or written, or is protected by a password.</exception>
+    public static byte[] AddImage(byte[] pdf, PdfImageMark mark)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(mark.Pixels.Length, mark.PixelWidth * mark.PixelHeight * 4);
+        return Edit(pdf, mark.Page, (document, page) => DrawImage(document, page, mark));
+    }
+
+    private static void DrawImage(IntPtr document, IntPtr page, PdfImageMark mark)
+    {
+        var (x, y, cos, sin) = Anchor(page, mark.X, mark.Y);
+        var bitmap = NativeMethods.FPDFBitmap_Create(mark.PixelWidth, mark.PixelHeight, 1);
+        var image = NativeMethods.FPDFPageObj_NewImageObj(document);
+        if (bitmap == IntPtr.Zero || image == IntPtr.Zero)
+        {
+            throw new PdfPreviewException(PdfPreviewProblem.Unreadable);
+        }
+
+        try
+        {
+            var stride = NativeMethods.FPDFBitmap_GetStride(bitmap);
+            var target = NativeMethods.FPDFBitmap_GetBuffer(bitmap);
+            for (var line = 0; line < mark.PixelHeight; line++)
+            {
+                Marshal.Copy(mark.Pixels, line * mark.PixelWidth * 4, target + (line * stride), mark.PixelWidth * 4);
+            }
+
+            if (NativeMethods.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, image, bitmap) == 0)
+            {
+                throw new PdfPreviewException(PdfPreviewProblem.Unreadable);
+            }
+        }
+        finally
+        {
+            NativeMethods.FPDFBitmap_Destroy(bitmap);
+        }
+
+        // An image object is one unit large: to its size, centred, turned as the page is shown.
+        var height = mark.Points * mark.PixelHeight / mark.PixelWidth;
+        NativeMethods.FPDFPageObj_Transform(image, mark.Points, 0, 0, height, -mark.Points / 2, -height / 2);
+        NativeMethods.FPDFPageObj_Transform(image, cos, sin, -sin, cos, x, y);
+        NativeMethods.FPDFPage_InsertObject(page, image);
+    }
+
+    private static byte[] Edit(byte[] pdf, int pageIndex, Action<IntPtr, IntPtr> draw, bool changesContent = true)
     {
         ArgumentNullException.ThrowIfNull(pdf);
 
@@ -68,7 +118,7 @@ public static partial class PdfPages
                     try
                     {
                         draw(document, page);
-                        if (NativeMethods.FPDFPage_GenerateContent(page) == 0)
+                        if (changesContent && NativeMethods.FPDFPage_GenerateContent(page) == 0)
                         {
                             throw new PdfPreviewException(PdfPreviewProblem.Unreadable);
                         }
@@ -230,6 +280,12 @@ public static partial class PdfPages
 
         [DllImport(Pdfium)]
         internal static extern int FPDF_DeviceToPage(IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int deviceX, int deviceY, out double pageX, out double pageY);
+
+        [DllImport(Pdfium)]
+        internal static extern IntPtr FPDFPageObj_NewImageObj(IntPtr document);
+
+        [DllImport(Pdfium)]
+        internal static extern int FPDFImageObj_SetBitmap(IntPtr pages, int count, IntPtr image, IntPtr bitmap);
 
         [DllImport(Pdfium)]
         internal static extern int FPDFPage_GetRotation(IntPtr page);

@@ -10,6 +10,21 @@
              xmlns:ctl="using:Neruna.Desktop.Controls"
              x:Class="Neruna.Desktop.Views.ReadingPaneView"
              x:DataType="vm:ReadingPaneViewModel">
+  <UserControl.Styles>
+    <!-- Colour swatches in a row -->
+    <Style Selector="ListBox.swatches">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="4" />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.swatches ListBoxItem">
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+  </UserControl.Styles>
   <UserControl.Resources>
     <!-- A recipient in the header: name (address as tooltip); the same menu on click and right-click -->
     <DataTemplate x:Key="RecipientTemplate" x:DataType="vm:RecipientItem">
@@ -421,6 +436,9 @@
       <!-- Several attachments: all at once into one folder -->
       <Button DockPanel.Dock="Right" Classes="command" Content="{l:T 'Alle speichern'}" Command="{Binding SaveAllAttachmentsCommand}"
               IsVisible="{Binding HasSeveralAttachments}" FontSize="12" Padding="6,2" VerticalAlignment="Top" Margin="6,3,0,0" />
+      <Button DockPanel.Dock="Right" Classes="command" Content="{l:T 'Alle entfernen'}" Command="{Binding RemoveAllAttachmentsCommand}"
+              ToolTip.Tip="{l:T 'Alle Anhänge aus dieser E-Mail entfernen'}"
+              IsVisible="{Binding CanRemoveSeveral}" FontSize="12" Padding="6,2" VerticalAlignment="Top" Margin="6,3,0,0" />
       <ItemsControl ItemsSource="{Binding Attachments}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -438,21 +456,27 @@
                   <Setter Property="Background" Value="{DynamicResource InfoBackgroundBrush}" />
                 </Style>
               </Border.Styles>
-              <StackPanel Orientation="Horizontal" Spacing="8">
+              <!-- A long name is shortened: the buttons stay in view -->
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                 <PathIcon Data="{StaticResource IconAttach}" Width="14" Height="14" />
-                <Button Classes="command" Padding="0" Command="{Binding ActivateCommand}"
+                <Button Grid.Column="1" Classes="command" Padding="0" Command="{Binding ActivateCommand}"
                         ToolTip.Tip="{Binding ActivateTip}">
-                  <TextBlock Text="{Binding FileName}" TextDecorations="Underline" />
+                  <TextBlock Text="{Binding FileName}" TextDecorations="Underline" TextTrimming="CharacterEllipsis" />
                 </Button>
-                <TextBlock Classes="subtle" FontSize="11" Text="{Binding SizeText}" VerticalAlignment="Center" />
-                <Button Classes="command" Padding="4,0" Command="{Binding SaveCommand}" Content="{l:T 'Speichern'}" FontSize="12" />
-              </StackPanel>
+                <TextBlock Grid.Column="2" Classes="subtle" FontSize="11" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                <Button Grid.Column="3" Classes="command" Padding="4,0" Command="{Binding SaveCommand}" Content="{l:T 'Speichern'}" FontSize="12" />
+                <Button Grid.Column="4" Classes="command" Padding="4,0" Command="{Binding RemoveFromMailCommand}" IsVisible="{Binding CanRemove}"
+                        ToolTip.Tip="{l:T 'Anhang aus dieser E-Mail entfernen'}" AutomationProperties.Name="{l:T 'Anhang aus dieser E-Mail entfernen'}">
+                  <PathIcon Data="{StaticResource IconDelete}" Width="12" Height="12" Margin="0" />
+                </Button>
+              </Grid>
               <!-- Right click: the same and more, Ctrl+C copies the file -->
               <Border.ContextFlyout>
                 <MenuFlyout>
                   <MenuItem Header="{l:T 'Öffnen'}" Command="{Binding OpenCommand}" />
                   <MenuItem Header="{l:T 'Speichern unter …'}" Command="{Binding SaveCommand}" />
                   <MenuItem Header="{l:T 'Kopieren'}" Command="{Binding CopyCommand}" InputGesture="Ctrl+C" />
+                  <MenuItem Header="{l:T 'Aus der E-Mail entfernen …'}" Command="{Binding RemoveFromMailCommand}" IsVisible="{Binding CanRemove}" />
                 </MenuFlyout>
               </Border.ContextFlyout>
               <Border.KeyBindings>
@@ -508,7 +532,7 @@
             </DockPanel>
             <WrapPanel x:Name="PreviewButtons" Grid.Column="2" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
               <!-- PDF: a stamp ("Genehmigt", name, date) into the file -->
-              <Button Classes="command" IsVisible="{Binding CanStamp}" IsEnabled="{Binding !IsStamping}">
+              <Button Classes="command" IsVisible="{Binding CanStamp}" IsEnabled="{Binding CanEdit}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <TextBlock Text="{l:T 'Stempeln'}" />
                   <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9" />
@@ -525,8 +549,12 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-              <Button Classes="command" Content="{l:T 'Text'}" Command="{Binding StartTextCommand}" IsVisible="{Binding CanStamp}" IsEnabled="{Binding !IsStamping}"
+              <Button Classes="command" Content="{l:T 'Text'}" Command="{Binding StartTextCommand}" IsVisible="{Binding CanStamp}" IsEnabled="{Binding CanEdit}"
                       ToolTip.Tip="{l:T 'Eigenen Text ins PDF schreiben'}" />
+              <Button Classes="command" Content="{l:T 'Markieren'}" Command="{Binding ToggleMarkingCommand}" IsVisible="{Binding CanStamp}" IsEnabled="{Binding !IsStamping}"
+                      ToolTip.Tip="{l:T 'Stellen im PDF farbig markieren wie mit einem Leuchtstift'}" />
+              <Button Classes="command" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" IsEnabled="{Binding !IsStamping}"
+                      ToolTip.Tip="{l:T 'Letzte Markierung oder letzten Stempel zurücknehmen (Ctrl+Z)'}" Content="{l:T 'Rückgängig'}" />
               <Button Classes="command" Content="{l:T 'Antworten mit PDF'}" Command="{Binding ReplyWithCommand}" IsVisible="{Binding IsStamped}" />
               <Button Classes="command" Content="{l:T 'Weiterleiten mit PDF'}" Command="{Binding ForwardWithCommand}" IsVisible="{Binding IsStamped}" />
               <Button Classes="command" Content="{l:T 'Öffnen'}" Command="{Binding Attachment.OpenCommand}" IsVisible="{Binding !IsStamped}" />
@@ -540,7 +568,13 @@
           <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Text="{Binding StampHint}" TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="{Binding CancelLabel}" Command="{Binding CancelStampCommand}" Margin="8,0,0,0" VerticalAlignment="Top" />
-            <Button Grid.Column="2" Classes="accent" Content="{Binding ApplyLabel}" Command="{Binding ApplyStampCommand}" Margin="6,0,0,0" VerticalAlignment="Top" />
+            <Button Grid.Column="2" Classes="accent" Content="{Binding ApplyLabel}" Command="{Binding ApplyStampCommand}" IsVisible="{Binding ShowsApply}" Margin="6,0,0,0" VerticalAlignment="Top" />
+            <!-- A picture: how wide -->
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="10" Margin="0,8,0,0" IsVisible="{Binding IsPlacingImage}">
+              <TextBlock Text="{l:T 'Breite'}" VerticalAlignment="Center" />
+              <Slider Width="260" Minimum="10" Maximum="180" Value="{Binding StampWidth}" VerticalAlignment="Center" Margin="0,-8" AutomationProperties.Name="{l:T 'Breite'}" />
+              <TextBlock Text="{Binding StampWidthText}" VerticalAlignment="Center" />
+            </StackPanel>
             <!-- Own text: what, how large, which colour -->
             <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAddingText}">
               <TextBox Text="{Binding TextContent}" AcceptsReturn="True" TextWrapping="Wrap" Width="360" MinHeight="32" MaxHeight="96"
@@ -558,6 +592,21 @@
             </StackPanel>
           </Grid>
         </Border>
+        <!-- The marker: which colour, and done -->
+        <Border Grid.Row="1" Background="{DynamicResource InfoBackgroundBrush}" Padding="16,8" DataContext="{Binding Preview}" x:DataType="vm:AttachmentPreviewViewModel"
+                IsVisible="{Binding IsMarking, FallbackValue=False}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Text="{l:T 'Mit gedrückter Maustaste über den Text ziehen – in einem Scan über die Stelle. «Speichern» sichert das PDF mit den Markierungen.'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <ListBox Grid.Column="1" Classes="swatches" ItemsSource="{x:Static vm:AttachmentPreviewViewModel.MarkColors}" SelectedItem="{Binding MarkColor}" Margin="12,0,0,0" VerticalAlignment="Center">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="sys:String">
+                  <Border Width="22" Height="22" CornerRadius="4" Background="{Binding Converter={x:Static l:Converters.ColorBrush}}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Column="2" Classes="accent" Content="{l:T 'Fertig'}" Command="{Binding StopMarkingCommand}" Margin="10,0,0,0" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
         <!-- An attached mail: as a message of its own (its view is made only when needed – it is this view again) -->
         <ContentControl Grid.Row="2" Content="{Binding Preview.Message}" IsVisible="{Binding Preview.Message, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
         <ScrollViewer x:Name="PreviewScroller" Grid.Row="2" Background="{DynamicResource DividerBrush}" DataContext="{Binding Preview}" x:DataType="vm:AttachmentPreviewViewModel"
@@ -573,7 +622,8 @@
                 <DataTemplate x:DataType="vm:PreviewPage">
                   <Border Background="White" BoxShadow="0 1 4 0 #33000000" HorizontalAlignment="Center">
                     <!-- While placing: the stamp (or text) itself follows the mouse, at its size on the page -->
-                    <Panel PointerMoved="OnPreviewPageMoved" PointerExited="OnPreviewPageExited">
+                    <Panel PointerMoved="OnPreviewPageMoved" PointerExited="OnPreviewPageExited" PointerEntered="OnPreviewPageEntered"
+                           PointerReleased="OnPreviewPageReleased" PointerCaptureLost="OnPreviewPageCaptureLost">
                       <!-- 100 %: the pane's width, a smaller picture at its own size; times the zoom -->
                       <Image Source="{Binding Image}" Stretch="Uniform" PointerPressed="OnPreviewPagePressed">
                         <Image.Width>
@@ -585,6 +635,7 @@
                         </Image.Width>
                       </Image>
                       <Canvas IsHitTestVisible="False" ClipToBounds="True" />
+                      <ctl:PageSelection Areas="{Binding Selection}" Color="{Binding SelectionColor}" IsHitTestVisible="False" />
                     </Panel>
                   </Border>
                 </DataTemplate>
@@ -646,6 +697,32 @@
             <Button Content="{l:T 'Weitere Seiten anzeigen'}" Command="{Binding MorePagesCommand}" IsVisible="{Binding HasMorePages}" HorizontalAlignment="Center" />
           </StackPanel>
         </ScrollViewer>
+        <!-- Text selected: copy it or mark it (over the pages, so that nothing moves under the mouse) -->
+        <Border Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,16" Padding="8,6" CornerRadius="8" BoxShadow="0 2 8 0 #55000000"
+                Background="{DynamicResource PaneBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                DataContext="{Binding Preview}" x:DataType="vm:AttachmentPreviewViewModel" IsVisible="{Binding ShowsSelectionBar, FallbackValue=False}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="command" Content="{l:T 'Kopieren'}" Click="OnCopyPreviewSelection" ToolTip.Tip="Ctrl+C" />
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding CanStamp}">
+              <TextBlock Text="{l:T 'Markieren'}" VerticalAlignment="Center" Margin="8,0,4,0" />
+              <ItemsControl ItemsSource="{x:Static vm:AttachmentPreviewViewModel.MarkColors}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="sys:String">
+                    <Button Classes="command" Padding="4" CommandParameter="{Binding}" AutomationProperties.Name="{l:T 'Markieren'}"
+                            Command="{Binding $parent[ItemsControl].((vm:AttachmentPreviewViewModel)DataContext).MarkCommand}">
+                      <Border Width="20" Height="20" CornerRadius="4" Background="{Binding Converter={x:Static l:Converters.ColorBrush}}" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <!-- Zoom: −, slider, +, the percentage (a click: back to 100 %); also Ctrl + mouse wheel -->
         <Border Grid.Row="3" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,3" DataContext="{Binding Preview}" x:DataType="vm:AttachmentPreviewViewModel"
                 IsVisible="{Binding ShowsZoom, FallbackValue=False}">

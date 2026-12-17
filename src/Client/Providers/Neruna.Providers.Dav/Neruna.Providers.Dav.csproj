@@ -8,6 +8,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Neruna.Core\Neruna.Core.csproj" />
+    <!-- Reads internet calendars that are subscribed on the server -->
+    <ProjectReference Include="..\Neruna.Providers.Ics\Neruna.Providers.Ics.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Neruna.Client.Tests" />

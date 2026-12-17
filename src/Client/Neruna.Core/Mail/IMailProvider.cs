@@ -24,6 +24,12 @@ public enum MailProviderCapabilities
 
     /// <summary>Can hand out the text of messages for the search index without their attachments (<see cref="IMailProvider.GetSearchTextsAsync"/>).</summary>
     SearchText = 512,
+
+    /// <summary>
+    /// A message stored with <see cref="IMailProvider.AppendAsync"/> stays a received one with its date, so a message can
+    /// be replaced by a changed version (not Microsoft 365: everything stored there is a draft of today).
+    /// </summary>
+    Replace = 1024,
 }
 
 /// <summary>A message's text and attachment names, for the search index only.</summary>

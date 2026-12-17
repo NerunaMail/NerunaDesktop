@@ -388,6 +388,53 @@ internal sealed partial class ReadingPaneViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Removes attachments from the mail in its mailbox; set by the mail page where that is possible.</summary>
+    private Func<IReadOnlyList<AttachmentViewModel>, Task>? _removeAttachments;
+
+    /// <summary>"Alle entfernen" beside the attachments: more than one can be removed.</summary>
+    public bool CanRemoveSeveral => Attachments.Count(a => a.CanRemove) > 1;
+
+    /// <summary>Offers "Anhang entfernen" on the attachments that are parts of the mail of their own.</summary>
+    public void OfferAttachmentRemoval(Func<IReadOnlyList<AttachmentViewModel>, Task> remove)
+    {
+        if (Message is not { } message)
+        {
+            return;
+        }
+
+        _removeAttachments = remove;
+        foreach (var attachment in Attachments.Where(a => AttachmentRemoval.CanRemove(message, a.Entity)))
+        {
+            attachment.Remove = a => RemoveAttachmentsAsync([a]);
+        }
+
+        OnPropertyChanged(nameof(CanRemoveSeveral));
+    }
+
+    /// <summary>"Alle entfernen".</summary>
+    [RelayCommand]
+    private Task RemoveAllAttachmentsAsync() => RemoveAttachmentsAsync([.. Attachments.Where(a => a.CanRemove)]);
+
+    private bool _isRemoving;
+
+    private async Task RemoveAttachmentsAsync(IReadOnlyList<AttachmentViewModel> attachments)
+    {
+        if (_isRemoving || attachments.Count == 0 || _removeAttachments is not { } remove)
+        {
+            return;
+        }
+
+        _isRemoving = true;
+        try
+        {
+            await remove(attachments);
+        }
+        finally
+        {
+            _isRemoving = false;
+        }
+    }
+
     public bool AllowsRemoteContent { get; }
 
     public bool HasBlockedRemoteContent => _content?.HasBlockedRemoteContent ?? false;
@@ -1023,6 +1070,23 @@ internal sealed partial class AttachmentViewModel(MimeEntity entity, IFileServic
             Copied?.Invoke(FileName);
         }
     }
+
+    /// <summary>Set by the reading pane where the attachment can be taken out of the mail.</summary>
+    internal Func<AttachmentViewModel, Task>? Remove
+    {
+        get;
+        set
+        {
+            field = value;
+            OnPropertyChanged(nameof(CanRemove));
+        }
+    }
+
+    public bool CanRemove => Remove is not null;
+
+    /// <summary>"Anhang entfernen": asks, then the mail in the mailbox is without it.</summary>
+    [RelayCommand]
+    private Task RemoveFromMailAsync() => Remove?.Invoke(this) ?? Task.CompletedTask;
 
     /// <summary>Set by the reading pane: tells that the attachment is on the clipboard.</summary>
     internal Action<string>? Copied { get; set; }

@@ -32,7 +32,8 @@ internal sealed partial class EwsMailProvider(ServiceConnection connection, EwsC
 
     public MailProviderCapabilities Capabilities =>
         MailProviderCapabilities.Send | MailProviderCapabilities.Flags | MailProviderCapabilities.Move | MailProviderCapabilities.Delete |
-        MailProviderCapabilities.ServerSearch | MailProviderCapabilities.Append | MailProviderCapabilities.SearchText;
+        MailProviderCapabilities.ServerSearch | MailProviderCapabilities.Append | MailProviderCapabilities.SearchText |
+        MailProviderCapabilities.Replace;
 
     // A body longer than this is cut for the index.
     private const int MaxSearchTextLength = 200_000;

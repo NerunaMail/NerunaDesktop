@@ -215,6 +215,15 @@ Internet (keine DNS-Sperrlisten, keine Favicon- oder Whois-Abfragen).
 - Vorschau und Stempel mit PDFium (`PdfPages`, bblanchon.PDFium): Seiten als Bilder, Stempel/Text als echte
   PDF-Objekte in eine Kopie. Beim Platzieren folgt eine Vorschau des Stempels der Maus, in seiner Grösse auf der Seite
   (Masse aus `PdfPages.TitleSize` …, Seitenbreite in Punkt aus dem Rendern).
+- Bild-Stempel (eingescannte Unterschrift): `StampImage` (Core) schätzt die Papierfarbe in einem Raster (Schatten,
+  ungleiches Licht), macht sie durchsichtig, behält die Tintenfarbe und schneidet den leeren Rand weg; gelesen werden
+  Bilder und gescannte PDFs (`StampImages`, Skia). Ins PDF kommt ein Bildobjekt mit Transparenz (`PdfPages.AddImage`).
+  Eigener Einstellungsschlüssel `pdf.imageStamps`: Das Bild bleibt auf dem Gerät – nicht in der Sicherung der
+  Einstellungen, nicht in exportierten oder freigegebenen Schnellaktionen.
+- Text im PDF: `PdfPages.ReadText` liefert jedes Zeichen mit seiner Stelle auf der angezeigten Seite, `PdfPageText`
+  daraus Auswahl, Wort, Zeile. «Markieren» schreibt eine Highlight-Annotation (`PdfPages.Highlight`) – der
+  Seiteninhalt bleibt unverändert, andere PDF-Programme können sie wieder entfernen. Ohne Text (Scan) wird das
+  gezogene Rechteck markiert. «Rückgängig» nimmt Markierungen und Stempel zurück, solange die Vorschau offen ist.
 - Kennwortschutz mit PDFsharp (MIT, rein .NET – PDFium kann nicht verschlüsseln): `PdfProtection.Protect` setzt AES-256
   (PDF 2.0, V5), Öffnen-Kennwort vom Benutzer, Besitzer-Kennwort zufällig; `PdfPages.NeedsPassword` erkennt
   geschützte PDFs. Alles auf dem Gerät.
@@ -358,6 +367,14 @@ Get/UpdateInboxRules, Graph über `mailFolders/inbox/messageRules` – Regeln mi
 kennt (Outlook), bleiben unverändert und werden nur genannt; beide haben keine Aktion «kennzeichnen». Exchange-Regeln
 werden nie mit `RemoveOutlookRuleBlob` gespeichert (das würde Outlooks Client-Regeln löschen). UI: Einstellungen →
 Regeln.
+
+**Anhänge entfernen:** `AttachmentRemoval` (Core) baut eine Kopie der Mail ohne die gewählten Anhänge; am Ende von
+Text- und HTML-Fassung steht **ein** Hinweis, was entfernt wurde – weitere werden dort nachgetragen (HTML: `id`
+`neruna-removed-attachments`, Text: Zeile `[Neruna] …`, beides nur ganz am Ende, nie in Zitaten). Eine Signatur darüber
+fällt weg. `MailController.RemoveAttachmentsAsync` legt die neue Fassung ab (als gelesen, sonst würde sie als neue Mail
+gemeldet), überträgt Markierungen und Schlagwörter und verschiebt das Original erst in den Papierkorb, wenn der Server
+die neue zeigt. Nur mit `MailProviderCapabilities.Replace` (IMAP, EWS): Graph macht aus abgelegten Mails Entwürfe von
+heute und lässt den Text empfangener Mails nicht ändern. Nicht bei verschlüsselten Mails und Entwürfen.
 
 **Regeln in Neruna:** `LocalRuleService` (Core) wendet Regeln desselben Modells selbst an – pro Konto, auch ohne
 Serverregeln, nur auf diesem Gerät (`rules.local.*`, nicht in der Einstellungssicherung). `MailController` meldet ihm
@@ -600,6 +617,10 @@ Logdateien pro Tag unter `<Datenordner>/logs`. `--protocol-log` schreibt zusätz
   CardDAV auf `remote.php/dav/`. Mit Zwei-Faktor-Anmeldung der einfache Weg.
 - Für später notiert: `calendar-user-address-set` (eigene Adressen), `CS:source` (abonnierte Kalender als ICS),
   WebDAV-Push.
+- Auf dem Server abonnierte Internet-Kalender (Nextcloud, iCloud): Sammlungen mit `CS:subscribed` statt `calendar` und
+  der Adresse in `CS:source`. Sie erscheinen schreibgeschützt beim Konto; die Termine liest Neruna direkt von der Quelle
+  (ICS-Provider, eigener `HttpClient` ohne die Anmeldung des Kontos; nur http(s)/webcal). Ist die Quelle nicht
+  erreichbar, bleiben die gespeicherten Termine, und die übrigen Kalender werden trotzdem abgeglichen.
 - Getestet gegen Radicale (Integrationstests) und nachgebaute Server (Delegation, SRV, Login Flow). SOGo und Nextcloud: manuell zu testen.
 
 ### Konto-Erkennung

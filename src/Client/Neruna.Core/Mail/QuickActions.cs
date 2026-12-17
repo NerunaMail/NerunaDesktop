@@ -7,8 +7,13 @@ namespace Neruna.Core.Mail;
 
 /// <summary>A stamp to set on a PDF ("Genehmigt", name, date); the user's own list, four to start with.</summary>
 /// <param name="Color">"#RRGGBB".</param>
-public sealed record PdfStamp(Guid Id, string Text, string Color, bool WithName = true, bool WithDate = true)
+/// <param name="Image">A picture instead of the text (a scanned signature): PNG as Base64; <paramref name="Text"/> is then only its name in the menu.</param>
+/// <param name="Width">How wide the picture goes into the PDF, in millimetres.</param>
+public sealed record PdfStamp(Guid Id, string Text, string Color, bool WithName = true, bool WithDate = true, string? Image = null, double Width = 50)
 {
+    [JsonIgnore]
+    public bool IsImage => Image is not null;
+
     /// <summary>The lines below the stamp text: the user's name and the moment of stamping, as chosen.</summary>
     public IReadOnlyList<string> Lines(string? name, DateTime now)
     {
@@ -175,6 +180,10 @@ public sealed class QuickActionService(ISettingsStore settings)
 {
     private const string ActionsKey = "mail.quickActions";
     private const string StampsKey = "pdf.stamps";
+
+    /// <summary>Stamps with a picture: only on this device (a signature) – not in the settings backup, never exported.</summary>
+    public const string ImageStampsKey = "pdf.imageStamps";
+
     private const string StampNameKey = "pdf.stampName";
 
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
@@ -231,12 +240,14 @@ public sealed class QuickActionService(ISettingsStore settings)
 
     /// <summary>The user's stamps; the four defaults until the list was changed once.</summary>
     public async Task<IReadOnlyList<PdfStamp>> GetStampsAsync(CancellationToken cancellationToken = default) =>
-        Read<List<PdfStamp>>(await settings.GetAsync(StampsKey, cancellationToken)) ?? DefaultStamps;
+        [.. Read<List<PdfStamp>>(await settings.GetAsync(StampsKey, cancellationToken)) ?? DefaultStamps, .. Read<List<PdfStamp>>(await settings.GetAsync(ImageStampsKey, cancellationToken)) ?? []];
 
     public async Task SaveStampsAsync(IReadOnlyList<PdfStamp> stamps, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stamps);
-        await settings.SetAsync(StampsKey, JsonSerializer.Serialize(stamps, Json), cancellationToken);
+        await settings.SetAsync(StampsKey, JsonSerializer.Serialize(stamps.Where(s => !s.IsImage), Json), cancellationToken);
+        var images = stamps.Where(s => s.IsImage).ToList();
+        await settings.SetAsync(ImageStampsKey, images.Count == 0 ? null : JsonSerializer.Serialize(images, Json), cancellationToken);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -294,7 +305,7 @@ public sealed class QuickActionService(ISettingsStore settings)
         var usedAccounts = actions.Select(a => a.When.AccountId).Concat(actions.SelectMany(a => a.Steps).Select(s => s.FromAccountId)).OfType<Guid>().ToHashSet();
         var usedTemplates = actions.SelectMany(a => a.Steps).Select(s => s.TemplateId).OfType<Guid>().ToHashSet();
         var file = new ExportFile(FileFormat, 1, [.. actions.Select(a => a with { Shared = null, IsOff = false })],
-            [.. stamps.Where(s => usedStamps.Contains(s.Id))],
+            [.. stamps.Where(s => usedStamps.Contains(s.Id) && !s.IsImage)],
             accounts.Where(a => usedAccounts.Contains(a.Key)).ToDictionary(),
             templates.Where(t => usedTemplates.Contains(t.Key)).ToDictionary());
         return JsonSerializer.Serialize(file, JsonIndented);

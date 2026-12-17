@@ -21,6 +21,9 @@ internal static class DeleteConfirmation
     /// <summary>Set by the shell at start; without it every question is asked (and nothing is remembered).</summary>
     public static ISettingsStore? Settings { get; set; }
 
+    /// <summary>Asked over this window instead of the one in front (the snapshot tool has no application windows).</summary>
+    public static Avalonia.Controls.Window? Owner { get; set; }
+
     public static string KeyOf(DeleteKind kind) => kind switch
     {
         DeleteKind.Contact => SettingKeys.ConfirmDeleteContacts,
@@ -55,5 +58,7 @@ internal static class DeleteConfirmation
 
     /// <summary>Asked every time, without "Nicht mehr fragen" (an answer goes out, mail is gone for good).</summary>
     public static Task<bool> AskAlwaysAsync(string title, string message, string deleteText) =>
-        Views.ChoiceDialog.ShowInFrontAsync(title, message, (deleteText, true, false), (T("Abbrechen"), false, true));
+        Owner is { } owner
+            ? Views.ChoiceDialog.ShowAsync(owner, title, message, (deleteText, true, false), (T("Abbrechen"), false, true))
+            : Views.ChoiceDialog.ShowInFrontAsync(title, message, (deleteText, true, false), (T("Abbrechen"), false, true));
 }

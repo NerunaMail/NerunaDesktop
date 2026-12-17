@@ -36,6 +36,8 @@ internal sealed partial class ReadingPaneView : UserControl
         // Zoom of the preview: 100 % follows the pane's width; Ctrl + mouse wheel before the scroller scrolls.
         PreviewScroller.SizeChanged += (_, _) => SetPreviewWidth();
         PreviewScroller.DataContextChanged += (_, _) => SetPreviewWidth();
+        PreviewScroller.Focusable = true;
+        KeyDown += OnPreviewKey;
         PreviewScroller.AddHandler(PointerWheelChangedEvent, OnPreviewWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
@@ -154,7 +156,7 @@ internal sealed partial class ReadingPaneView : UserControl
     // the page is shown) – placing by eye instead of by a cross-hair. The stamp is centred on the mouse, text starts there.
     private void OnPreviewPageMoved(object? sender, PointerEventArgs e)
     {
-        if (sender is not Panel { Children: [Image { DataContext: PreviewPage page } image, Canvas canvas] })
+        if (sender is not Panel { Children: [Image { DataContext: PreviewPage page } image, Canvas canvas, ..] })
         {
             return;
         }
@@ -163,20 +165,34 @@ internal sealed partial class ReadingPaneView : UserControl
         if (preview is not { IsStamping: true } || image.Bounds.Width <= 0)
         {
             HideGhost(image, canvas);
+            if (preview is not null && image.Bounds.Width > 0)
+            {
+                var at = e.GetPosition(image);
+                var (x, y) = (at.X / image.Bounds.Width, at.Y / image.Bounds.Height);
+                preview.ExtendSelection(x, y);
+                image.Cursor = page.Text?.IsOver(x, y) == true ? TextCursor : preview.IsMarking ? MarkCursor : null;
+            }
+
             return;
         }
 
         // An image attachment has no points: as on an A4 page.
         var scale = image.Bounds.Width / (page.PointWidth > 0 ? page.PointWidth : 595);
         var stamp = preview.IsAddingText ? null : preview.ActiveStamp;
-        var key = stamp is { } s
+        var key = stamp is { IsImage: true }
+            ? $"image|{stamp.Id}|{preview.StampPoints:F1}|{scale:F3}"
+            : stamp is { } s
             ? $"stamp|{s.Id}|{string.Join('|', preview.PreviewLines(s))}|{scale:F3}"
             : $"text|{preview.TextContent}|{preview.TextSize}|{preview.TextColor}|{scale:F3}";
         if (!string.Equals(canvas.Tag as string, key, StringComparison.Ordinal))
         {
             canvas.Children.Clear();
             canvas.Tag = key;
-            Control? ghost = stamp is not null ? StampGhost(stamp, preview.PreviewLines(stamp), scale)
+            Control? ghost = stamp is { IsImage: true }
+                ? preview.StampBitmap is { } picture
+                    ? new Image { Source = picture, Width = preview.StampPoints * scale, Height = preview.StampPoints * scale * picture.PixelSize.Height / picture.PixelSize.Width, Opacity = 0.7 }
+                    : null
+                : stamp is not null ? StampGhost(stamp, preview.PreviewLines(stamp), scale)
                 : string.IsNullOrWhiteSpace(preview.TextContent) ? null
                 : TextGhost(preview.TextContent, preview.TextSize, preview.TextColor, scale);
             if (ghost is not null)
@@ -203,9 +219,76 @@ internal sealed partial class ReadingPaneView : UserControl
 
     private void OnPreviewPageExited(object? sender, PointerEventArgs e)
     {
-        if (sender is Panel { Children: [Image image, Canvas canvas] })
+        if (sender is Panel { Children: [Image image, Canvas canvas, ..] })
         {
             HideGhost(image, canvas);
+        }
+    }
+
+    // The page's text is read when the mouse comes over it, so that it is there when the button goes down.
+    private void OnPreviewPageEntered(object? sender, PointerEventArgs e)
+    {
+        if (sender is Panel { DataContext: PreviewPage page } && (DataContext as ReadingPaneViewModel)?.Preview is { } preview)
+        {
+            _ = preview.ReadTextAsync(page);
+        }
+    }
+
+    private async void OnPreviewPageReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if ((DataContext as ReadingPaneViewModel)?.Preview is { } preview)
+        {
+            await preview.EndSelectionAsync();
+        }
+    }
+
+    private async void OnPreviewPageCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if ((DataContext as ReadingPaneViewModel)?.Preview is { } preview)
+        {
+            await preview.EndSelectionAsync();
+        }
+    }
+
+    // Ctrl+C copies the selected text, Ctrl+Z takes back the last mark or stamp, Escape puts the marker (or the selection) away.
+    private async void OnPreviewKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Source is TextBox || (DataContext as ReadingPaneViewModel)?.Preview is not { } preview)
+        {
+            return;
+        }
+
+        var command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
+        if (command && e.Key == Key.C && preview.HasSelection)
+        {
+            e.Handled = true;
+            await CopyPreviewSelectionAsync(preview);
+        }
+        else if (command && e.Key == Key.Z && preview.CanUndo && !preview.IsStamping)
+        {
+            e.Handled = true;
+            await preview.UndoCommand.ExecuteAsync(null);
+        }
+        else if (e.Key == Key.Escape && (preview.IsMarking || preview.HasSelection))
+        {
+            e.Handled = true;
+            preview.StopMarkingCommand.Execute(null);
+        }
+    }
+
+    private async void OnCopyPreviewSelection(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((DataContext as ReadingPaneViewModel)?.Preview is { } preview)
+        {
+            await CopyPreviewSelectionAsync(preview);
+        }
+    }
+
+    private async Task CopyPreviewSelectionAsync(AttachmentPreviewViewModel preview)
+    {
+        if (preview.SelectedText is { Length: > 0 } text && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
         }
     }
 
@@ -267,6 +350,7 @@ internal sealed partial class ReadingPaneView : UserControl
 
     // Made once: a cursor holds a native handle.
     private static readonly Cursor NoCursor = new(StandardCursorType.None);
+    private static readonly Cursor MarkCursor = new(StandardCursorType.Cross);
     private static readonly Cursor TextCursor = new(StandardCursorType.Ibeam);
 
     // The stamp is written in Helvetica (PDF base font); on screen the closest the system has.
@@ -275,15 +359,32 @@ internal sealed partial class ReadingPaneView : UserControl
     // Placing a stamp: where on the page (as share of its shown size) the click was.
     private async void OnPreviewPagePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is not Image { DataContext: PreviewPage page } image || DataContext is not ReadingPaneViewModel { Preview: { IsStamping: true } preview }
+        if (sender is not Image { DataContext: PreviewPage page } image || DataContext is not ReadingPaneViewModel { Preview: { } preview }
             || image.Bounds.Width <= 0 || image.Bounds.Height <= 0)
         {
             return;
         }
 
         var point = e.GetPosition(image);
-        e.Handled = true;
-        await preview.PlaceAsync(page, point.X / image.Bounds.Width, point.Y / image.Bounds.Height);
+        var (x, y) = (point.X / image.Bounds.Width, point.Y / image.Bounds.Height);
+        if (preview.IsStamping)
+        {
+            e.Handled = true;
+            await preview.PlaceAsync(page, x, y);
+            if (!preview.IsStamping && image.Parent is Panel { Children: [_, Canvas canvas, ..] })
+            {
+                HideGhost(image, canvas); // set: the one at the mouse goes without waiting for the next move
+            }
+        }
+        else if (e.GetCurrentPoint(image).Properties.IsLeftButtonPressed)
+        {
+            PreviewScroller.Focus();
+            if (preview.BeginSelection(page, x, y, e.ClickCount))
+            {
+                e.Handled = true;
+                e.Pointer.Capture(image);
+            }
+        }
     }
 
     // Attachment preview: the buttons stay right of the file name while there is room (the name keeps at least ~200 px),

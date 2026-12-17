@@ -1280,6 +1280,13 @@ internal sealed partial class MailViewModel(
                 // The quick actions and the PDF stamps work here, for this mail (replies in their own window too).
                 var context = new QuickActionContext(pane, message, folder, InWindow: true, opened.Security.WasEncrypted, () => window.Pane == pane);
                 pane.AttachmentActions = AttachmentActionsFor(context);
+                _ = OfferAttachmentRemovalAsync(pane, message, folder, opened, async changed =>
+                {
+                    // The window goes on with the new version: answers and "Löschen" mean that one.
+                    message = changed;
+                    opened = await secureMime.OpenAsync(await mail.GetMessageAsync(folder.Account.Connection, folder.Folder, changed.Summary.RemoteId));
+                    await ShowAsync(await ViewForAsync(changed.Summary, opened, shown.AllowRemoteContent));
+                });
                 window.QuickActions = pane.QuickActions = await QuickActionsForWindowAsync(context);
             }
 
@@ -2424,6 +2431,11 @@ internal sealed partial class MailViewModel(
 
             ShowOpened(summary, next);
         }, privacy.TrustAsync, privacy.HideSpamNoteAsync));
+        if (SelectedMessage is { } shownItem && ReferenceEquals(shownItem.Summary, summary) && FolderOf(shownItem) is { } shownIn)
+        {
+            _ = OfferAttachmentRemovalAsync(ReadingPane, shownItem, shownIn, opened);
+        }
+
         if (view.Assessment is { } assessment && Neruna.Core.Privacy.PrivacyStatistics.Current is { } statistics)
         {
             // Einstellungen → Datenschutz → Statistik: each mail once.

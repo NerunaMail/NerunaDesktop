@@ -1,3 +1,4 @@
+using Avalonia.Headless;
 using System.Text;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -72,6 +73,101 @@ internal static class LiveScenario
         rules.EditCommand.Execute(rules.Rules[1]);
         await Task.Delay(400);
         await Snapshots.SaveAsync(window, output, "rules-2-edit.png");
+    }
+
+    /// <summary>"Anhang entfernen" against the test lab: one, then all others, then in a message window.</summary>
+    public static async Task AttachmentRemovalAsync(string output, string host)
+    {
+        var dataDir = Path.Combine(Path.GetTempPath(), "neruna-attachments-" + Guid.NewGuid().ToString("N"));
+        await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: false));
+        const string user = "anna@example.com"; // the account of the test lab that may send
+        var settings = new Neruna.Providers.Imap.ImapSettings(host, 3143, SocketSecurity.None, host, 3025, SocketSecurity.None, user);
+        var connection = new ServiceConnection(Guid.NewGuid(), ServiceKind.Mail, Neruna.Core.Providers.ProviderIds.Imap, settings.ToDictionary());
+        await services.GetRequiredService<ICredentialStore>().SetSecretAsync(connection.Id, "geheim");
+        await services.GetRequiredService<IAccountStore>().SaveAccountAsync(new Account(Guid.NewGuid(), "Anna Muster", user, [connection]));
+        var mail = services.GetRequiredService<Neruna.Core.Mail.MailController>();
+        await mail.SyncAllAsync();
+        await mail.EmptyFolderAsync(connection, (await mail.GetFoldersAsync(connection.Id)).First(f => f.Role == Neruna.Core.Mail.FolderRole.Inbox));
+        foreach (var subject in new[] { "Offerte", "Protokoll" })
+        {
+            var body = new BodyBuilder { HtmlBody = "<html><body><p>Guten Tag</p><p>Anbei die Unterlagen.</p></body></html>", TextBody = "Guten Tag" };
+            foreach (var name in new[] { "Offerte mit einem recht langen Dateinamen fuer Muster AG.pdf", "Plan.pdf", "AGB.pdf" })
+            {
+                body.Attachments.Add(name, new byte[40000]);
+            }
+
+            var message = new MimeMessage { Subject = subject, Body = body.ToMessageBody() };
+            message.From.Add(new MailboxAddress("Anna Muster", user));
+            message.To.Add(new MailboxAddress("Anna Muster", user));
+            await mail.SendAsync(connection, message);
+        }
+
+        await mail.SyncAllAsync();
+        var vm = services.GetRequiredService<MainWindowViewModel>();
+        var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        DialogWindow.Attach(vm, vm.Layout, window);
+        window.Show();
+        DeleteConfirmation.Owner = window;
+        await vm.LoadLocalAsync();
+        var page = vm.MailPage;
+        page.Tree.SelectedTreeItem = page.Accounts.Single().AllFolders().First(f => f.Folder.Role == Neruna.Core.Mail.FolderRole.Inbox);
+        async Task<bool> Until(Func<bool> condition)
+        {
+            for (var i = 0; i < 100 && !condition(); i++)
+            {
+                await Task.Delay(100);
+            }
+
+            return condition();
+        }
+
+        async Task AnswerAsync(string picture)
+        {
+            await Until(() => ChoiceDialog.Open is not null);
+            await Snapshots.SaveAsync(ChoiceDialog.Open!, output, picture);
+            ChoiceDialog.Open!.GetVisualDescendants().OfType<Button>().First(b => b.Content is "Entfernen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        string Describe(ReadingPaneViewModel? pane) =>
+            $"{pane?.Subject}: [{string.Join(", ", pane?.Attachments.Select(a => a.FileName) ?? [])}] list={page.Entries.OfType<MessageItemViewModel>().Count()} selected={page.SelectedMessage?.Summary.RemoteId} status={pane?.ExportStatus}";
+
+        await Until(() => page.Entries.OfType<MessageItemViewModel>().Count() == 2);
+        page.SelectedEntry = page.Entries.OfType<MessageItemViewModel>().First(m => m.Summary.Subject == "Offerte");
+        await Until(() => page.ReadingPane?.CanRemoveSeveral == true);
+        await Task.Delay(400);
+        await Snapshots.SaveAsync(window, output, "attachments-1-before.png");
+        Console.WriteLine(Describe(page.ReadingPane));
+
+        var running = page.ReadingPane!.Attachments[0].RemoveFromMailCommand.ExecuteAsync(null);
+        await AnswerAsync("attachments-2-question.png");
+        await running;
+        await Until(() => page.ReadingPane?.Attachments.Count == 2 && page.ReadingPane.CanRemoveSeveral);
+        Console.WriteLine(Describe(page.ReadingPane));
+        running = page.ReadingPane!.RemoveAllAttachmentsCommand.ExecuteAsync(null);
+        await AnswerAsync("attachments-3-question-all.png");
+        await running;
+        await Until(() => page.ReadingPane is { Message: not null, HasAttachments: false });
+        await Task.Delay(400);
+        Console.WriteLine(Describe(page.ReadingPane));
+        await Snapshots.SaveAsync(window, output, "attachments-4-after.png");
+
+        // In a window of its own: it goes on with the new version, the list too.
+        var other = page.Entries.OfType<MessageItemViewModel>().First(m => m.Summary.Subject == "Protokoll");
+        MessageWindowViewModel? opened = null;
+        void Opened(object? sender, RoutedEventArgs e) => opened = (sender as MessageWindow)?.DataContext as MessageWindowViewModel ?? opened;
+        using (Control.LoadedEvent.AddClassHandler<MessageWindow>(Opened))
+        {
+            await page.OpenInWindowAsync(other);
+            await Until(() => opened?.Pane?.CanRemoveSeveral == true);
+        }
+
+        running = opened!.Pane!.Attachments[1].RemoveFromMailCommand.ExecuteAsync(null);
+        await AnswerAsync("attachments-5-question-window.png");
+        await running;
+        await Until(() => opened.Pane?.Attachments.Count == 2);
+        Console.WriteLine("Window " + Describe(opened.Pane));
+        await page.RefreshAfterSyncAsync();
+        Console.WriteLine("After refresh " + Describe(page.ReadingPane));
     }
 
     /// <summary>An Outlook data file as an account: the dialog, then its folders and a message in the mail page.</summary>
@@ -1451,6 +1547,127 @@ internal static class LiveScenario
         using var http = new HttpClient();
         http.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":geheim")));
         await http.SendAsync(new HttpRequestMessage(HttpMethod.Delete, new Uri(new Uri(davUrl, "/" + Uri.EscapeDataString(user) + "/"), path)));
+    }
+
+    /// <summary>The PDF preview with the mouse: selecting, marking, undoing, and a scanned signature as a stamp (demo mails).</summary>
+    public static async Task PdfAsync(string output, string signature)
+    {
+        var dataDir = Path.Combine(Path.GetTempPath(), "neruna-pdf-" + Guid.NewGuid().ToString("N"));
+        await using var services = await AppServices.BuildAsync(new AppOptions(dataDir, Demo: true));
+        var vm = services.GetRequiredService<MainWindowViewModel>();
+        var window = new MainWindow { DataContext = vm, Width = 1440, Height = 880 };
+        window.Show();
+        DialogWindow.Attach(vm, services.GetRequiredService<UiLayout>(), window);
+        await vm.InitializeAsync();
+
+        // Settings: the picture becomes a stamp.
+        vm.NavigateCommand.Execute(Section.Settings);
+        vm.SettingsPage.Section = SettingsSection.Pdf;
+        await vm.SettingsPage.Pdf.LoadAsync();
+        var stamps = vm.SettingsPage.Pdf.Stamps;
+        await stamps.OpenImageStampAsync(signature);
+        await stamps.ImageStamp!.Updated;
+        await Task.Delay(300);
+        await Snapshots.SaveAsync(window, output, "pdf-stamp-editor.png");
+        await stamps.ImageStamp.SaveCommand.ExecuteAsync(null);
+        await Task.Delay(300);
+        Console.WriteLine($"Stamps: {string.Join(", ", stamps.Stamps.Select(s => $"{s.Text}{(s.IsImage ? $" (picture {s.Image?.PixelSize}, {s.WidthText})" : "")}"))}; error={stamps.StampError}");
+        await Snapshots.SaveAsync(window, output, "pdf-stamps.png");
+
+        // A mail with a PDF.
+        vm.NavigateCommand.Execute(Section.Mail);
+        foreach (var item in vm.MailPage.Entries.OfType<MessageItemViewModel>().Where(m => m.Summary.HasAttachments).ToList())
+        {
+            vm.MailPage.SelectedEntry = item;
+            await WaitAsync(() => vm.MailPage.ReadingPane is { Attachments.Count: > 0 });
+            if (vm.MailPage.ReadingPane!.Attachments.Any(a => a.PreviewKind == Neruna.Core.Mail.AttachmentPreviewKind.Pdf))
+            {
+                break;
+            }
+        }
+
+        await vm.MailPage.ReadingPane!.Attachments.First(a => a.PreviewKind == Neruna.Core.Mail.AttachmentPreviewKind.Pdf).ActivateCommand.ExecuteAsync(null);
+        var preview = vm.MailPage.ReadingPane.Preview!;
+        await WaitAsync(() => preview.CanStamp);
+        await Task.Delay(400);
+        var page = preview.Pages[0];
+        var image = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Image>().First(i => i.DataContext is PreviewPage);
+        Avalonia.Point At(double x, double y) => image.TranslatePoint(new Avalonia.Point(image.Bounds.Width * x, image.Bounds.Height * y), window)!.Value;
+        async Task DragAsync((double X, double Y) from, (double X, double Y) to)
+        {
+            window.MouseMove(At(from.X, from.Y), Avalonia.Input.RawInputModifiers.None);
+            await WaitAsync(() => page.Text is not null);
+            window.MouseDown(At(from.X, from.Y), Avalonia.Input.MouseButton.Left);
+            window.MouseMove(At((from.X + to.X) / 2, (from.Y + to.Y) / 2), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+            window.MouseMove(At(to.X, to.Y), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+            window.MouseUp(At(to.X, to.Y), Avalonia.Input.MouseButton.Left);
+            await Task.Delay(700);
+        }
+
+        window.MouseMove(At(0.5, 0.2), Avalonia.Input.RawInputModifiers.None);
+        await WaitAsync(() => page.Text is not null);
+        var shown = page.Text!.Characters.Where(c => !string.IsNullOrWhiteSpace(c.Text) && c.Area.Width > 0).ToList();
+        Console.WriteLine($"Page text: {shown.Count} characters: {page.Text.TextOf(0, Math.Min(200, page.Text.Characters.Count)).ReplaceLineEndings(" | ")}");
+        var (first, last) = (shown[0].Area, shown[Math.Min(45, shown.Count - 1)].Area);
+        await DragAsync((first.Left + 0.001, (first.Top + first.Bottom) / 2), (last.Right, (last.Top + last.Bottom) / 2));
+        Console.WriteLine($"Selected: «{preview.SelectedText?.ReplaceLineEndings(" | ")}», bar={preview.ShowsSelectionBar}");
+        await Snapshots.SaveAsync(window, output, "pdf-selected.png");
+
+        window.KeyPress(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C, "c");
+        await Task.Delay(200);
+        var copied = window.Clipboard is { } clipboard ? await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard) : null;
+        Console.WriteLine($"Ctrl+C: {copied == preview.SelectedText}");
+
+        await preview.MarkCommand.ExecuteAsync(AttachmentPreviewViewModel.MarkColors[0]);
+        await WaitAsync(() => !preview.IsWriting);
+        Console.WriteLine($"Marked: stamped={preview.IsStamped}, undo={preview.CanUndo}, selection={preview.HasSelection}");
+
+        // The marker: a line of text, then a rectangle where there is none.
+        preview.ToggleMarkingCommand.Execute(null);
+        preview.MarkColor = AttachmentPreviewViewModel.MarkColors[1];
+        await DragAsync((last.Left, (last.Top + last.Bottom) / 2), (0.95, (last.Top + last.Bottom) / 2));
+        await DragAsync((0.6, 0.36), (0.85, 0.42));
+        await WaitAsync(() => !preview.IsWriting);
+        await Snapshots.SaveAsync(window, output, "pdf-marked.png");
+        window.KeyPress(Avalonia.Input.Key.Z, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.Z, "z");
+        await Task.Delay(400);
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        await Task.Delay(200);
+        Console.WriteLine($"After Ctrl+Z and Escape: marking={preview.IsMarking}, stamped={preview.IsStamped}, undo={preview.CanUndo}");
+
+        // The signature: wider, follows the mouse; one click sets it and the mode ends – a second click does nothing.
+        preview.StartStampCommand.Execute(preview.Stamps.First(s => s.IsImage));
+        preview.StampWidth = 80;
+        await Task.Delay(200);
+        window.MouseMove(At(0.3, 0.28), Avalonia.Input.RawInputModifiers.None);
+        await Task.Delay(200);
+        await Snapshots.SaveAsync(window, output, "pdf-signature-ghost.png");
+        window.MouseDown(At(0.3, 0.28), Avalonia.Input.MouseButton.Left);
+        window.MouseUp(At(0.3, 0.28), Avalonia.Input.MouseButton.Left);
+        await WaitAsync(() => !preview.IsStamping);
+        await Task.Delay(300);
+        var signed = page.Image;
+        window.MouseDown(At(0.7, 0.2), Avalonia.Input.MouseButton.Left);
+        window.MouseUp(At(0.7, 0.2), Avalonia.Input.MouseButton.Left);
+        await Task.Delay(500);
+        Console.WriteLine($"Signed: stamping={preview.IsStamping}, stamped={preview.IsStamped}, second click left it={ReferenceEquals(signed, page.Image)}");
+        await Snapshots.SaveAsync(window, output, "pdf-done.png");
+
+        // A quick action's stamp waits for "Weiter" and can be moved.
+        await preview.UndoCommand.ExecuteAsync(null);
+        var forAction = preview.StampForActionAsync(preview.Stamps[0]);
+        await preview.PlaceAsync(page, 0.5, 0.25);
+        await preview.PlaceAsync(page, 0.7, 0.3);
+        Console.WriteLine($"For an action: waits={!forAction.IsCompleted}, stamping={preview.IsStamping}, confirm={preview.ShowsApply}");
+        await Task.Delay(200);
+        await Snapshots.SaveAsync(window, output, "pdf-action-stamp.png");
+        preview.ApplyStampCommand.Execute(null);
+        Console.WriteLine($"Action goes on: {await forAction is not null}");
+        await preview.UndoCommand.ExecuteAsync(null);
+        await preview.UndoCommand.ExecuteAsync(null);
+        await preview.UndoCommand.ExecuteAsync(null);
+        Console.WriteLine($"All undone: stamped={preview.IsStamped}, undo={preview.CanUndo}");
+        window.Close();
     }
 
     /// <summary>"Kalender verwalten" with three accounts and many calendars each (Radicale of the test lab).</summary>

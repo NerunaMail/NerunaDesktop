@@ -724,6 +724,88 @@ public sealed class MailController(
         return moved;
     }
 
+    /// <summary>Whether attachments can be removed from the messages of this account (<see cref="RemoveAttachmentsAsync"/>).</summary>
+    public async Task<bool> CanRemoveAttachmentsAsync(ServiceConnection connection)
+    {
+        await using var provider = providers.CreateMail(connection);
+        return provider.Capabilities.HasFlag(MailProviderCapabilities.Replace);
+    }
+
+    /// <summary>
+    /// "Anhang entfernen": stores the message without the attachments (a note in it says which) in its place, with its
+    /// date, flags and tags. Only once the server shows the new version does the original go to the trash.
+    /// </summary>
+    /// <param name="readable">The message as shown, which <paramref name="attachments"/> belong to.</param>
+    /// <returns>The new version in the same folder.</returns>
+    public async Task<MessageSummary> RemoveAttachmentsAsync(
+        ServiceConnection connection,
+        MailFolder folder,
+        MessageSummary summary,
+        MimeMessage readable,
+        IReadOnlyCollection<MimeEntity> attachments,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(summary);
+
+        await using var provider = providers.CreateMail(connection);
+        if (!provider.Capabilities.HasFlag(MailProviderCapabilities.Replace))
+        {
+            throw new NotSupportedException(T("Bei diesem Konto lassen sich Anhänge nicht aus E-Mails entfernen."));
+        }
+
+        var original = await GetMessageAsync(connection, folder, summary.RemoteId, cancellationToken);
+        var changed = await AttachmentRemoval.RemoveAsync(original, readable, attachments, DateTime.Now, cancellationToken);
+
+        // Flags and tags as they are now, not as they were when the list was loaded.
+        await SyncFolderAsync(provider, await CurrentAsync(folder, cancellationToken), cancellationToken);
+        var before = await AllStoredAsync(folder, cancellationToken);
+        var current = before.FirstOrDefault(m => m.RemoteId == summary.RemoteId) ?? summary;
+        var known = before.Select(m => m.RemoteId).ToHashSet(StringComparer.Ordinal);
+
+        await PutIntoInboxAsync(folder, () => Task.FromResult<IReadOnlyCollection<MessageSummary>>([current]), cancellationToken);
+
+        // Stored as read: an unread one would be announced as new mail before it is set right below.
+        await provider.AppendAsync(folder, changed, current.Flags | MessageFlags.Seen, current.Date, cancellationToken);
+        await SyncFolderAsync(provider, await CurrentAsync(folder, cancellationToken), cancellationToken);
+        var stored = (await AllStoredAsync(folder, cancellationToken)).FirstOrDefault(m => !known.Contains(m.RemoteId)
+                && (current.MessageId is null ? m.Subject == current.Subject : SameMessageId(m.MessageId, current.MessageId)))
+            ?? throw new InvalidOperationException(T("Der Server zeigt die geänderte E-Mail nicht an. Das Original bleibt unverändert."));
+
+        // What storing does not carry over on every server.
+        var marks = current.Flags & (MessageFlags.Flagged | MessageFlags.Answered | MessageFlags.Forwarded) & ~stored.Flags;
+        if (marks != MessageFlags.None)
+        {
+            await SetFlagsAsync(connection, folder, [stored.RemoteId], marks, add: true, cancellationToken);
+        }
+
+        if (provider.SupportsTags)
+        {
+            foreach (var keyword in (current.Keywords ?? []).Except(stored.Keywords ?? [], StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    await SetTagAsync(connection, folder, [stored.RemoteId], new MailTag(keyword, keyword, string.Empty), add: true, cancellationToken);
+                }
+                catch (NotSupportedException ex)
+                {
+                    logger.LogInformation(ex, "A tag could not be set on the message without its attachments");
+                }
+            }
+        }
+
+        if (!current.Flags.HasFlag(MessageFlags.Seen))
+        {
+            await SetFlagsAsync(connection, folder, [stored.RemoteId], MessageFlags.Seen, add: false, cancellationToken);
+        }
+
+        await DeleteAsync(connection, folder, [summary.RemoteId], cancellationToken);
+        return (await AllStoredAsync(folder, cancellationToken)).FirstOrDefault(m => m.RemoteId == stored.RemoteId) ?? stored;
+    }
+
+    private Task<IReadOnlyList<MessageSummary>> AllStoredAsync(MailFolder folder, CancellationToken cancellationToken) =>
+        store.GetMessagesAsync(folder.ConnectionId, folder.RemoteId, 0, int.MaxValue, cancellationToken);
+
     /// <summary>
     /// Undoes a move (also archiving or deleting into the trash): the messages go back from <paramref name="movedTo"/>
     /// to <paramref name="origin"/>, across accounts too. Their ids in the target are new, so they are found there by

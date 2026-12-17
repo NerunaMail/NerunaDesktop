@@ -58,7 +58,7 @@ public sealed partial class ImapMailProvider(
     public MailProviderCapabilities Capabilities =>
         MailProviderCapabilities.Send | MailProviderCapabilities.Flags | MailProviderCapabilities.Move |
         MailProviderCapabilities.Delete | MailProviderCapabilities.ServerSearch | MailProviderCapabilities.Append | MailProviderCapabilities.Push |
-        MailProviderCapabilities.Subscriptions | MailProviderCapabilities.SearchText;
+        MailProviderCapabilities.Subscriptions | MailProviderCapabilities.SearchText | MailProviderCapabilities.Replace;
 
     // A text part larger than this is not taken into the index (a log file sent as body, a huge newsletter).
     private const long MaxSearchTextBytes = 1024 * 1024;

@@ -107,6 +107,130 @@ public class AttachmentPreviewTests
         Assert.Equal(copy, original);
     }
 
+    // ── Pictures (signatures), text and marks ──
+
+    private const string Line1 = "BT /F1 20 Tf 100 700 Td (Offerte Nummer 4711) Tj ET";
+    private const string TwoLines = Line1 + " BT /F1 20 Tf 100 660 Td (Betrag 1250 Franken) Tj ET";
+
+    [Fact]
+    public void A_picture_lets_the_page_through_where_it_is_transparent()
+    {
+        // Left half red, right half transparent; on a page that is black all over.
+        var pixels = new byte[20 * 10 * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            if (i / 4 % 20 < 10)
+            {
+                (pixels[i + 2], pixels[i + 3]) = (255, 255);
+            }
+        }
+
+        var edited = PdfPages.AddImage(MinimalPdf("0 0 595 842 re f"), new PdfImageMark(0, 0.5, 0.5, pixels, 20, 10, 200));
+        var page = PdfPages.Render(edited, 0, 1, 595).Pages[0];
+        Assert.True(IsRed(page, 595 / 2 - 50, 421));
+        Assert.Equal(0, page.Pixels[(421 * page.Stride) + ((595 / 2 + 50) * 4) + 2]);
+        Assert.Equal(0, page.Pixels[((421 + 60) * page.Stride) + ((595 / 2 - 50) * 4) + 2]); // 200 wide, 100 high
+        Assert.True(IsRed(page, 595 / 2 - 90, 421 - 40));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void Text_is_found_and_marked_where_it_is_shown(int rotation)
+    {
+        var pdf = TextPdf(TwoLines, rotation);
+        var text = PdfPages.ReadText(pdf, 0);
+        Assert.Contains("Offerte Nummer 4711", text.TextOf(0, text.Characters.Count), StringComparison.Ordinal);
+
+        var start = text.TextOf(0, text.Characters.Count).IndexOf("Nummer", StringComparison.Ordinal);
+        var areas = text.AreasOf(start, start + 6); // one for the line; letter by letter where it runs sideways
+        Assert.True(rotation != 0 || areas.Count == 1);
+        var area = new PdfArea(areas.Min(a => a.Left), areas.Min(a => a.Top), areas.Max(a => a.Right), areas.Max(a => a.Bottom));
+        var marked = PdfPages.Highlight(pdf, 0, areas, "#FFEB3B");
+
+        var page = PdfPages.Render(marked, 0, 1, 800).Pages[0];
+        var before = PdfPages.Render(pdf, 0, 1, 800).Pages[0];
+        var yellow = 0;
+        var black = 0;
+        for (var y = 0; y < page.Height; y++)
+        {
+            for (var x = 0; x < page.Width; x++)
+            {
+                var i = (y * page.Stride) + (x * 4);
+                var inside = x >= (area.Left * page.Width) - 2 && x <= (area.Right * page.Width) + 2 && y >= (area.Top * page.Height) - 2 && y <= (area.Bottom * page.Height) + 2;
+                if (!inside)
+                {
+                    Assert.Equal(before.Pixels[i], page.Pixels[i]); // nothing else changed
+                }
+                else if (page.Pixels[i] < 100 && page.Pixels[i + 2] > 230)
+                {
+                    yellow++;
+                }
+                else if (page.Pixels[i + 2] < 60)
+                {
+                    black++;
+                }
+            }
+        }
+
+        Assert.True(yellow > 200, $"yellow {yellow}");
+        Assert.True(black > 20, $"black {black}"); // the writing stays readable
+        Assert.Equal(text.TextOf(0, text.Characters.Count), PdfPages.ReadText(marked, 0) is var after ? after.TextOf(0, after.Characters.Count) : null);
+    }
+
+    [Fact]
+    public void Several_marks_are_kept_next_to_each_other()
+    {
+        var pdf = PdfPages.Highlight(TextPdf(TwoLines), 0, [new PdfArea(0.1, 0.1, 0.2, 0.15)], "#FF0000");
+        pdf = PdfPages.Highlight(pdf, 0, [new PdfArea(0.5, 0.5, 0.6, 0.55)], "#FF0000");
+        var page = PdfPages.Render(pdf, 0, 1, 400).Pages[0];
+        Assert.True(IsRed(page, 60, (int)(0.125 * page.Height)));
+        Assert.True(IsRed(page, 220, (int)(0.525 * page.Height)));
+    }
+
+    [Fact]
+    public void Selecting_goes_by_characters_words_and_lines()
+    {
+        var text = PdfPages.ReadText(TextPdf(TwoLines), 0);
+        var all = text.TextOf(0, text.Characters.Count);
+        var (first, last) = (text.Characters[all.IndexOf("Nummer", StringComparison.Ordinal)].Area, text.Characters[all.IndexOf("1250", StringComparison.Ordinal) + 3].Area);
+
+        // From the first letter of "Nummer" to the end of "1250" on the next line.
+        var start = text.PositionAt(first.Left + 0.0005, (first.Top + first.Bottom) / 2);
+        var end = text.PositionAt(last.Right + 0.0005, (last.Top + last.Bottom) / 2);
+        Assert.Equal("Nummer 4711|Betrag 1250", text.TextOf(start, end).Replace("\r\n", "|", StringComparison.Ordinal));
+        Assert.Equal(2, text.AreasOf(start, end).Count);
+
+        var word = text.WordAt(start + 2);
+        Assert.Equal("Nummer", text.TextOf(word.Start, word.End));
+        var line = text.LineAt(start + 2);
+        Assert.Equal("Offerte Nummer 4711", text.TextOf(line.Start, line.End));
+
+        Assert.True(text.IsOver((first.Left + first.Right) / 2, (first.Top + first.Bottom) / 2));
+        Assert.False(text.IsOver(0.9, 0.9));
+        Assert.Equal(text.Characters.Count, text.PositionAt(0.99, 0.99));
+    }
+
+    [Fact]
+    public void A_scan_has_no_text()
+    {
+        var text = PdfPages.ReadText(MinimalPdf("0 0 100 100 re f"), 0);
+        Assert.True(text.IsEmpty);
+        Assert.Equal(0, text.PositionAt(0.5, 0.5));
+        Assert.Empty(text.AreasOf(0, 10));
+    }
+
+    private static byte[] TextPdf(string content, int rotation = 0) => Assemble(
+    [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate {rotation} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]);
+
     private static bool IsRed(PdfPageImage page, int x, int y)
     {
         var i = (y * page.Stride) + (x * 4); // BGRA

@@ -28,6 +28,8 @@ var cloudAccounts = Array.IndexOf(args, "--cloud-accounts") is var ca and >= 0 ?
 var backup = Array.IndexOf(args, "--backup") is var bk and >= 0 ? args[(bk + 1)..(bk + 6)] : null;
 var twoOrganisations = Array.IndexOf(args, "--two-organisations") is var to and >= 0 ? args[(to + 1)..(to + 6)] : null;
 var rulesHost = Array.IndexOf(args, "--rules") is var rh and >= 0 ? args[rh + 1] : null;
+var attachmentsHost = Array.IndexOf(args, "--attachments") is var ah and >= 0 ? args[ah + 1] : null;
+var pdfSignature = Array.IndexOf(args, "--pdf") is var pdfAt and >= 0 ? args[pdfAt + 1] : null;
 var pst = Array.IndexOf(args, "--pst") is var ps and >= 0 ? args[ps + 1] : null;
 var firstStart = Array.IndexOf(args, "--first-start") is var fs and >= 0 ? args[fs + 1] : null;
 var live = Array.IndexOf(args, "--live") is var i and >= 0 ? (Host: args[i + 1], Dav: new Uri(args[i + 2])) : ((string Host, Uri Dav)?)null;
@@ -68,6 +70,14 @@ Dispatcher.UIThread.Post(async () =>
         else if (rulesHost is not null)
         {
             await LiveScenario.ServerRulesAsync(output, rulesHost);
+        }
+        else if (attachmentsHost is not null)
+        {
+            await LiveScenario.AttachmentRemovalAsync(output, attachmentsHost);
+        }
+        else if (pdfSignature is not null)
+        {
+            await LiveScenario.PdfAsync(output, pdfSignature);
         }
         else if (pst is not null)
         {
@@ -271,6 +281,11 @@ internal static class Snapshots
         {
             await Task.Delay(100);
         }
+
+        // "Anhang entfernen" (the demo account cannot replace messages: offered here for the picture).
+        vm.MailPage.ReadingPane!.OfferAttachmentRemoval(_ => Task.CompletedTask);
+        await Task.Delay(300);
+        await SaveAsync(window, output, "mail-attachments.png");
 
         var pdfAttachment = vm.MailPage.ReadingPane!.Attachments.First(a => a.CanPreview);
         await pdfAttachment.ActivateCommand.ExecuteAsync(null);
