@@ -3194,7 +3194,7 @@
   "Diese Serie lässt sich nur in der Kalender-App des Telefons ändern.": "Cette série ne peut être modifiée que dans l'application Calendrier du téléphone.",
   "Auf dem Telefon lassen sich nur Termine speichern, keine Aufgaben.": "Seuls des rendez-vous peuvent être enregistrés sur le téléphone, pas des tâches.",
   "Der Kalender des Telefons hat den Termin nicht angenommen.": "Le calendrier du téléphone n'a pas accepté le rendez-vous.",
-  "Neruna darf nicht auf den Kalender des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna n'a pas accès au calendrier du téléphone. L'autorisation peut être accordée dans les réglages du téléphone sous Applications → Neruna.",
+  "Neruna darf nicht auf den Kalender des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna n'a pas accès au calendrier du téléphone. L'autorisation peut être accordée dans les paramètres du téléphone sous Applications → Neruna.",
   "{0} verweist auf einen anderen Server: {1}. Die Adresse ist jetzt eingetragen – wenn Sie diesen Server kennen, tippen Sie nochmals auf «Weiter».": "{0} renvoie vers un autre serveur : {1}. L'adresse est maintenant saisie – si vous connaissez ce serveur, touchez à nouveau « Continuer ».",
   "Bei Konten mit Zwei-Faktor-Anmeldung braucht es meist ein App-Passwort des Anbieters.": "Les comptes avec authentification à deux facteurs nécessitent en général un mot de passe d'application du fournisseur.",
   "Wirklich entfernen? Termine und Kontakte bleiben auf dem Server.": "Vraiment supprimer ? Les rendez-vous et les contacts restent sur le serveur.",
@@ -3264,5 +3264,13 @@
  "In diesem PDF kann nichts markiert werden.": "Impossible de surligner dans ce PDF.",
  "Markieren": "Surligner",
  "Stellen im PDF farbig markieren wie mit einem Leuchtstift": "Surligner des passages du PDF en couleur, comme avec un surligneur",
- "Letzte Markierung oder letzten Stempel zurücknehmen (Ctrl+Z)": "Annuler le dernier surlignage ou tampon (Ctrl+Z)"
+ "Letzte Markierung oder letzten Stempel zurücknehmen (Ctrl+Z)": "Annuler le dernier surlignage ou tampon (Ctrl+Z)",
+ "Kontakte des Telefons": "Contacts du téléphone",
+ "Kontakte des Telefons in Neruna anzeigen": "Afficher les contacts du téléphone dans Neruna",
+ "Adressbücher, die Ihr Telefon schon hat – von seinen Konten oder von einer anderen Synchronisations-App. Kontakte lassen sich auch in Neruna anlegen und ändern; den Abgleich mit dem Server macht weiterhin die App, die ihn bisher macht.": "Carnets d'adresses que votre téléphone possède déjà – de ses comptes ou d'une autre app de synchronisation. Les contacts peuvent aussi être créés et modifiés dans Neruna ; l'app qui les synchronise aujourd'hui avec le serveur continue de le faire.",
+ "Ohne Zugriff auf die Kontakte kann Neruna die Adressbücher des Telefons nicht anzeigen.": "Sans accès aux contacts, Neruna ne peut pas afficher les carnets d'adresses du téléphone.",
+ "Neruna darf nicht auf die Kontakte des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna n'a pas accès aux contacts du téléphone. L'autorisation se donne dans les paramètres du téléphone sous Applications → Neruna.",
+ "Das Adressbuch des Telefons hat den Kontakt nicht angenommen.": "Le carnet d'adresses du téléphone n'a pas accepté le contact.",
+ "Dieses Adressbuch gibt es auf dem Telefon nicht mehr.": "Ce carnet d'adresses n'existe plus sur le téléphone.",
+ "Kein Adressbuch, in das Kontakte geschrieben werden können. Ein Konto mit Adressbuch lässt sich vom Computer übernehmen (Einstellungen → Konten), oder die Adressbücher des Telefons lassen sich einschalten (Einstellungen → Kalender & Kontakte).": "Aucun carnet d'adresses dans lequel enregistrer des contacts. Un compte avec carnet d'adresses peut être repris de l'ordinateur (Paramètres → Comptes), ou les carnets d'adresses du téléphone peuvent être activés (Paramètres → Calendrier et contacts)."
 }

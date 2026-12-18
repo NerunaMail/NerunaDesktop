@@ -3264,5 +3264,13 @@
  "In diesem PDF kann nichts markiert werden.": "Nothing can be marked in this PDF.",
  "Markieren": "Highlight",
  "Stellen im PDF farbig markieren wie mit einem Leuchtstift": "Mark passages in the PDF in colour, as with a highlighter",
- "Letzte Markierung oder letzten Stempel zurücknehmen (Ctrl+Z)": "Take back the last mark or stamp (Ctrl+Z)"
+ "Letzte Markierung oder letzten Stempel zurücknehmen (Ctrl+Z)": "Take back the last mark or stamp (Ctrl+Z)",
+ "Kontakte des Telefons": "Contacts of the phone",
+ "Kontakte des Telefons in Neruna anzeigen": "Show the phone's contacts in Neruna",
+ "Adressbücher, die Ihr Telefon schon hat – von seinen Konten oder von einer anderen Synchronisations-App. Kontakte lassen sich auch in Neruna anlegen und ändern; den Abgleich mit dem Server macht weiterhin die App, die ihn bisher macht.": "Address books your phone already has – from its accounts or from another sync app. Contacts can also be created and changed in Neruna; the app that synchronises them with the server today keeps doing so.",
+ "Ohne Zugriff auf die Kontakte kann Neruna die Adressbücher des Telefons nicht anzeigen.": "Without access to the contacts, Neruna cannot show the phone's address books.",
+ "Neruna darf nicht auf die Kontakte des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna may not access the phone's contacts. You can grant the permission in the phone's settings under Apps → Neruna.",
+ "Das Adressbuch des Telefons hat den Kontakt nicht angenommen.": "The phone's address book did not accept the contact.",
+ "Dieses Adressbuch gibt es auf dem Telefon nicht mehr.": "This address book no longer exists on the phone.",
+ "Kein Adressbuch, in das Kontakte geschrieben werden können. Ein Konto mit Adressbuch lässt sich vom Computer übernehmen (Einstellungen → Konten), oder die Adressbücher des Telefons lassen sich einschalten (Einstellungen → Kalender & Kontakte).": "No address book that contacts can be written to. An account with an address book can be taken over from the computer (Settings → Accounts), or the phone's address books can be switched on (Settings → Calendar & contacts)."
 }
