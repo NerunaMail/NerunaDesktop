@@ -25,6 +25,11 @@
      margin cancels the line's own spacing; cleanHtml sets it to 0 in the sent mail. */
   #editor > div + ul, #editor > div + ol, #editor > p + ul, #editor > p + ol { margin-top: calc(-1 * var(--paragraph-spacing, 0.5em)); }
   #editor blockquote { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid #c8c8c8; }
+  /* A quote ("Zitat"): <blockquote type="cite">, the form mail programs agree on. The line at its left changes colour
+     with each level; cleanHtml puts the same into the sent mail. */
+  #editor blockquote[type="cite"] { margin: 1ex 0; padding: 0.4ex 1ex; border-left: 2px solid #729fcf; }
+  #editor blockquote[type="cite"] blockquote[type="cite"] { border-left-color: #ad7fa8; }
+  #editor blockquote[type="cite"] blockquote[type="cite"] blockquote[type="cite"] { border-left-color: #8ae234; }
   #editor img { max-width: 100%; }
   /* A fine frame around pictures while writing, so white or transparent ones can be seen (not sent: CSS of the editor). */
   #editor img { outline: 1px solid rgba(0, 0, 0, 0.22); outline-offset: 0; }
@@ -211,6 +216,7 @@
       strikethrough: document.queryCommandState("strikeThrough"),
       bulletList: document.queryCommandState("insertUnorderedList") && !checklistAt(el),
       checklist: !!checklistAt(el),
+      quote: !!currentQuote(),
       numberedList: document.queryCommandState("insertOrderedList"),
       font: firstFamily(style.fontFamily),
       size: Math.round(parseFloat(style.fontSize) * 0.75 * 2) / 2,
@@ -313,8 +319,112 @@
     post({ type: "changed" });
   });
 
+  /** The innermost quote ("Zitat") around the element, or null. */
+  function quoteAt(el) {
+    var quote = el && el.closest ? el.closest('blockquote[type="cite" i]') : null;
+    return quote && quote !== editor && editor.contains(quote) ? quote : null;
+  }
+
+  /** The quote the caret or the start of the marked text is in; with everything marked, the one the text begins with. */
+  function currentQuote() {
+    var selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    var range = selection.getRangeAt(0);
+    var node = range.startContainer;
+    if (node.nodeType === 1 && !range.collapsed && node.childNodes[range.startOffset]) node = node.childNodes[range.startOffset];
+    return quoteAt(node.nodeType === 1 ? node : node.parentNode);
+  }
+
+  function caretAt(block) {
+    var range = document.createRange();
+    range.selectNodeContents(block);
+    range.collapse(true);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  // The marked lines become a quote; inside a quote they become ordinary text again. Through the editor's own
+  // indenting where possible (it makes a blockquote), so Ctrl+Z takes it back.
+  function toggleQuote() {
+    focusText();
+    ensureBlocks();
+    if (!editor.firstChild) {
+      editor.innerHTML = '<blockquote type="cite"><div><br></div></blockquote>';
+      caretAt(editor.firstChild.firstChild);
+      scheduleState();
+      post({ type: "changed" });
+      return;
+    }
+    var selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+    var quote = currentQuote();
+    if (quote) endQuote(quote, selection.getRangeAt(0).cloneRange());
+    else startQuote(selection.getRangeAt(0).cloneRange());
+    scheduleState();
+    post({ type: "changed" });
+  }
+
+  function startQuote(range) {
+    var selection = window.getSelection();
+    var inside = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode;
+    var lists = inside.closest("li, table") || Array.prototype.some.call(editor.querySelectorAll("li, table"), function (n) { return range.intersectsNode(n); });
+    if (!lists) {
+      var before = Array.prototype.slice.call(editor.querySelectorAll("blockquote"));
+      document.execCommand("styleWithCSS", false, true);
+      document.execCommand("indent", false, null);
+      Array.prototype.forEach.call(editor.querySelectorAll("blockquote"), function (b) {
+        if (before.indexOf(b) >= 0) return;
+        b.setAttribute("type", "cite");
+        b.removeAttribute("style");
+        b.removeAttribute("class");
+      });
+      return;
+    }
+    // Indenting would only nest a list deeper: the whole list or table goes into the quote.
+    var blocks = Array.prototype.filter.call(editor.childNodes, function (n) { return range.intersectsNode(n); });
+    if (blocks.length === 0) return;
+    var quote = document.createElement("blockquote");
+    quote.setAttribute("type", "cite");
+    editor.insertBefore(quote, blocks[0]);
+    blocks.forEach(function (n) { quote.appendChild(n); });
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function endQuote(quote, range) {
+    var selection = window.getSelection();
+    var lines = Array.prototype.filter.call(quote.childNodes, function (n) { return range.intersectsNode(n); });
+    if (lines.length > 0 && lines.every(function (n) { return n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName) && !n.querySelector("li, table, blockquote, div, p"); })) {
+      // Line by line: the engines run several lines into one when outdenting them together.
+      lines.forEach(function (line) {
+        if (!editor.contains(line) || !quoteAt(line)) return;
+        caretAt(line);
+        document.execCommand("outdent", false, null);
+      });
+    } else {
+      while (quote.firstChild) quote.parentNode.insertBefore(quote.firstChild, quote);
+      quote.parentNode.removeChild(quote);
+    }
+    if (editor.contains(range.startContainer) && editor.contains(range.endContainer)) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  }
+
+  /** The empty line of a quote the caret is in, or null. */
+  function emptyQuoteLine() {
+    var selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.getRangeAt(0).collapsed) return null;
+    var el = selectionElement();
+    var line = el.closest ? el.closest("div, p, li, td, th, blockquote") : null;
+    return line && /^(DIV|P)$/.test(line.tagName) && line !== editor && line.parentNode === quoteAt(line)
+      && line.textContent.replace(/[\s\u00a0\u200b]/g, "") === "" && !line.querySelector("img") ? line : null;
+  }
+
   function exec(command, value) {
     if (command === "checklist") { toggleChecklist(); return; }
+    if (command === "quote") { toggleQuote(); return; }
     focusText();
     document.execCommand("styleWithCSS", false, true);
     document.execCommand(command, false, value === undefined ? null : value);
@@ -360,8 +470,18 @@
       list.style.marginBottom = list.parentNode === clone ? paragraphSpacing : "0";
       list.style.paddingLeft = list.tagName === "OL" ? "1.8em" : "1.3em";
     });
+    // The line at the left of a quote: programs that show none by themselves need it inline.
+    Array.prototype.slice.call(clone.querySelectorAll('blockquote[type="cite" i]')).forEach(function (quote) {
+      if (quote.getAttribute("style")) return;
+      var level = 0;
+      for (var node = quote.parentNode; node; node = node.parentNode) {
+        if (node.tagName === "BLOCKQUOTE" && /^cite$/i.test(node.getAttribute("type") || "")) level++;
+      }
+      quote.setAttribute("style", "margin: 1ex 0; padding: 0.4ex 1ex; border-left: 2px solid " + QUOTE_COLORS[Math.min(level, 2)] + ";");
+    });
     return clone.innerHTML;
   }
+  var QUOTE_COLORS = ["#729fcf", "#ad7fa8", "#8ae234"];
 
   editor.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -370,6 +490,10 @@
     } else if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
       e.preventDefault();
       post({ type: "save" });
+    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing && emptyQuoteLine()) {
+      // Enter on an empty line leaves the quote, as it leaves a list; in the middle it splits it, to answer there.
+      e.preventDefault();
+      exec("outdent");
     } else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.shiftKey && expandShortcut("")) {
       // "tel" + Tab: the template, if "tel" is a shortcut; otherwise Tab as always (next cell, indent).
       e.preventDefault();

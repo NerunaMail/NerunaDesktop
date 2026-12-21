@@ -229,12 +229,54 @@ public sealed partial class MessageContent
     {
         var html = new StringBuilder("<div class=\"neruna-text\">");
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').TrimEnd('\n').Split('\n');
-        foreach (var line in lines)
+        var level = 0;
+        foreach (var (quoted, line) in lines.Select(QuoteLevel))
         {
+            AppendQuoteTags(html, level, quoted);
+            level = quoted;
             html.Append("<div>").Append(line.Length == 0 ? "<br>" : LineToHtml(line)).Append("</div>");
         }
 
+        AppendQuoteTags(html, level, 0);
         return html.Append("</div>").ToString();
+    }
+
+    // The colours of a quote's line per level, as in the editor (editor.html).
+    private static readonly string[] QuoteColors = ["#729fcf", "#ad7fa8", "#8ae234"];
+
+    private const int MaxQuoteLevel = 10;
+
+    /// <summary>"&gt; Text" and "&gt;&gt; Text" (also written "&gt; &gt; Text"): how deep the line is quoted, and the line itself.</summary>
+    private static (int Level, string Line) QuoteLevel(string line)
+    {
+        var level = 0;
+        var at = 0;
+        while (at < line.Length && line[at] == '>' && level < MaxQuoteLevel)
+        {
+            level++;
+            at++;
+            if (at + 1 < line.Length && line[at] == ' ' && line[at + 1] == '>')
+            {
+                at++;
+            }
+        }
+
+        return level == 0 ? (0, line) : (level, at < line.Length && line[at] == ' ' ? line[(at + 1)..] : line[at..]);
+    }
+
+    /// <summary>Closes or opens quotes: &lt;blockquote type="cite"&gt;, the form mail programs agree on.</summary>
+    private static void AppendQuoteTags(StringBuilder html, int from, int to)
+    {
+        for (; from > to; from--)
+        {
+            html.Append("</blockquote>");
+        }
+
+        for (; from < to; from++)
+        {
+            html.Append("<blockquote type=\"cite\" style=\"margin: 1ex 0; padding: 0.4ex 1ex; border-left: 2px solid ")
+                .Append(QuoteColors[Math.Min(from, QuoteColors.Length - 1)]).Append(";\">");
+        }
     }
 
     /// <summary>
@@ -245,7 +287,25 @@ public sealed partial class MessageContent
     {
         ArgumentNullException.ThrowIfNull(text);
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').TrimEnd('\n').Split('\n');
-        return lines is [""] ? "<div><br></div>" : "<div>" + string.Join("<br>", lines.Select(LineToHtml)) + "</div>";
+        if (lines is [""])
+        {
+            return "<div><br></div>";
+        }
+
+        var html = new StringBuilder();
+        var level = 0;
+        var quoted = lines.Select(QuoteLevel).ToList();
+        for (var i = 0; i < quoted.Count;)
+        {
+            AppendQuoteTags(html, level, quoted[i].Level);
+            level = quoted[i].Level;
+            var same = quoted.Skip(i).TakeWhile(l => l.Level == level).Select(l => LineToHtml(l.Line)).ToList();
+            html.Append("<div>").AppendJoin("<br>", same).Append(same[^1].Length == 0 && same.Count == 1 ? "<br>" : string.Empty).Append("</div>");
+            i += same.Count;
+        }
+
+        AppendQuoteTags(html, level, 0);
+        return html.ToString();
     }
 
     private static string LineToHtml(string line)

@@ -181,6 +181,10 @@
         <ToggleButton Classes="fmt" IsChecked="{Binding IsNumberedList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertOrderedList" ToolTip.Tip="{l:T 'Nummerierung'}" AutomationProperties.Name="{l:T 'Nummerierung'}">
           <PathIcon Data="{StaticResource IconNumbering}" />
         </ToggleButton>
+        <ToggleButton Classes="fmt" IsChecked="{Binding IsQuote, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="quote" IsVisible="{Binding !ShowChecklist}"
+                      ToolTip.Tip="{l:T 'Zitat'}" AutomationProperties.Name="{l:T 'Zitat'}">
+          <PathIcon Data="{StaticResource IconQuote}" />
+        </ToggleButton>
         <ToggleButton Classes="fmt" IsChecked="{Binding IsChecklist, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="checklist" IsVisible="{Binding ShowChecklist}"
                       ToolTip.Tip="{l:T 'Checkliste'}" AutomationProperties.Name="{l:T 'Checkliste'}">
           <PathIcon Data="{StaticResource IconTasks}" />
@@ -307,6 +311,10 @@
                 </ToggleButton>
                 <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsNumberedList, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="insertOrderedList" ToolTip.Tip="{l:T 'Nummerierung'}" AutomationProperties.Name="{l:T 'Nummerierung'}">
                   <PathIcon Data="{StaticResource IconNumbering}" />
+                </ToggleButton>
+                <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsQuote, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="quote" IsVisible="{Binding !ShowChecklist}"
+                              ToolTip.Tip="{l:T 'Zitat'}" AutomationProperties.Name="{l:T 'Zitat'}">
+                  <PathIcon Data="{StaticResource IconQuote}" />
                 </ToggleButton>
                 <ToggleButton Classes="fmt" Click="OnMenuItemClick" IsChecked="{Binding IsChecklist, Mode=OneWay}" Command="{Binding FormatCommand}" CommandParameter="checklist" IsVisible="{Binding ShowChecklist}"
                               ToolTip.Tip="{l:T 'Checkliste'}" AutomationProperties.Name="{l:T 'Checkliste'}">

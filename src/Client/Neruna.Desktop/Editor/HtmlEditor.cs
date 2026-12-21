@@ -22,7 +22,8 @@ internal sealed record EditorState(
     bool Checklist = false,
     bool CanUndo = true,
     bool CanRedo = true,
-    string Highlight = "");
+    string Highlight = "",
+    bool Quote = false);
 
 /// <summary>What the compose view model needs from the editor, independent of how it is implemented.</summary>
 internal interface IHtmlEditor
@@ -836,7 +837,8 @@ internal sealed class HtmlEditor : UserControl, IHtmlEditor
                     Bool(message, "checklist"),
                     !message.TryGetProperty("canUndo", out var undo) || undo.ValueKind != JsonValueKind.False,
                     !message.TryGetProperty("canRedo", out var redo) || redo.ValueKind != JsonValueKind.False,
-                    message.TryGetProperty("highlight", out var highlight) ? highlight.GetString() ?? string.Empty : string.Empty));
+                    message.TryGetProperty("highlight", out var highlight) ? highlight.GetString() ?? string.Empty : string.Empty,
+                    Bool(message, "quote")));
                 break;
         }
     }

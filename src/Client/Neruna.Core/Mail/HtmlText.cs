@@ -27,6 +27,11 @@ public static class HtmlText
         // Only once text follows – an empty line typed there is that empty line, not a second one.
         var spaced = new Stack<bool>();
         var gap = false;
+
+        // Quotes (<blockquote type="cite">) get "> " in front of each line, one ">" per level: from where in the text
+        // which level holds, and for each open blockquote whether it is such a quote.
+        var levels = new List<(int Start, int Level)> { (0, 0) };
+        var quotes = new Stack<bool>();
         var tokenizer = new HtmlTokenizer(new StringReader(html)) { DecodeCharacterReferences = true };
 
         while (tokenizer.ReadNextToken(out var token))
@@ -38,6 +43,21 @@ public static class HtmlText
                     break;
                 case HtmlTagToken tag when skipDepth == 0 && ParagraphTags.Contains(tag.Id):
                     AppendLineBreak(text, paragraph: true);
+                    if (tag.Id == HtmlTagId.BlockQuote && !tag.IsEndTag)
+                    {
+                        var isQuote = tag.Attributes.Any(a => string.Equals(a.Name, "type", StringComparison.OrdinalIgnoreCase)
+                                                              && string.Equals(a.Value, "cite", StringComparison.OrdinalIgnoreCase));
+                        quotes.Push(isQuote);
+                        if (isQuote)
+                        {
+                            levels.Add((text.Length, levels[^1].Level + 1));
+                        }
+                    }
+                    else if (tag.Id == HtmlTagId.BlockQuote && quotes.TryPop(out var wasQuote) && wasQuote)
+                    {
+                        levels.Add((text.Length, levels[^1].Level - 1));
+                    }
+
                     break;
                 case HtmlTagToken { IsEndTag: false } tag when skipDepth == 0 && LineTags.Contains(tag.Id):
                     AppendLineBreak(text, paragraph: false);
@@ -76,7 +96,38 @@ public static class HtmlText
             }
         }
 
-        return text.ToString().Trim();
+        return levels.Count == 1 ? text.ToString().Trim() : WithQuoteMarks(text.ToString().TrimEnd(), levels);
+    }
+
+    // An empty line between two quoted lines belongs to the quote too, as ">" without a space (a space at the end would
+    // mean "goes on in the next line" to programs reading format=flowed).
+    private static string WithQuoteMarks(string text, List<(int Start, int Level)> levels)
+    {
+        var lines = text.Split('\n');
+        var depth = new int[lines.Length];
+        var at = 0;
+        var next = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            while (next + 1 < levels.Count && levels[next + 1].Start <= at)
+            {
+                next++;
+            }
+
+            depth[i] = lines[i].Length > 0 ? levels[next].Level : -1;
+            at += lines[i].Length + 1;
+        }
+
+        var result = new StringBuilder();
+        var above = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var level = depth[i] >= 0 ? depth[i] : Math.Min(above, Array.Find(depth[i..], d => d >= 0));
+            above = level;
+            result.Append(i > 0 ? "\n" : string.Empty).Append('>', level).Append(level > 0 && lines[i].Length > 0 ? " " : string.Empty).Append(lines[i]);
+        }
+
+        return result.ToString().Trim();
     }
 
     // "margin: 0 0 0.5em 0" or "margin-bottom: 8px" – whatever the unit, more than nothing.

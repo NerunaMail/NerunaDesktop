@@ -602,3 +602,64 @@ def test_bold_then_italic_at_the_caret_survive_the_focus_going_to_the_toolbar_an
     state = last_state(page)
     assert state["bold"] and state["italic"]
     assert page.evaluate("document.getElementById('editor').textContent").replace("\u00a0", " ") == "vor nach"
+
+
+def test_quote_marks_the_line_and_enter_twice_leaves_it(page):
+    page.keyboard.type("Vorher")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Zitiert")
+    page.evaluate("neruna.exec('quote')")
+    assert last_state(page)["quote"]
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("auch")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Antwort")
+    assert not last_state(page)["quote"]
+    assert page.evaluate("Array.from(document.querySelectorAll('#editor > *')).map(e => e.tagName + ':' + e.textContent)") == [
+        "DIV:Vorher", "BLOCKQUOTE:Zitiertauch", "DIV:Antwort"]
+    html = page.evaluate("neruna.getHtml()")
+    assert '<blockquote type="cite" style="margin: 1ex 0; padding: 0.4ex 1ex; border-left: 2px solid #729fcf;">' in html
+
+
+def test_quote_of_several_lines_is_taken_back_line_by_line_and_undone(page):
+    lines = "Array.from(document.querySelectorAll('#editor div')).map(e => e.textContent)"
+    for line in ["eins", "zwei", "drei"]:
+        page.keyboard.type(line)
+        if line != "drei":
+            page.keyboard.press("Enter")
+    select_all(page)
+    page.evaluate("neruna.exec('quote')")
+    assert page.evaluate("document.querySelectorAll('#editor > blockquote[type=cite] > div').length") == 3
+    page.evaluate("neruna.exec('undo')")
+    assert page.evaluate("document.querySelectorAll('#editor blockquote').length") == 0
+    page.evaluate("neruna.exec('redo')")
+    assert page.evaluate("document.querySelectorAll('#editor > blockquote[type=cite] > div').length") == 3
+    select_all(page)
+    page.evaluate("neruna.exec('quote')")
+    assert page.evaluate("document.querySelectorAll('#editor blockquote').length") == 0
+    assert page.evaluate(lines) == ["eins", "zwei", "drei"]
+
+
+def test_quote_splits_in_the_middle_to_answer_there(page):
+    page.evaluate("neruna.setContent('<blockquote type=\"cite\"><div>eins</div><div>zwei</div></blockquote>', 'Arial', 11, '')")
+    page.evaluate("getSelection().collapse(document.querySelector('#editor blockquote div').firstChild, 4)")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Antwort")
+    assert page.evaluate("Array.from(document.querySelectorAll('#editor > *')).filter(e => e.textContent).map(e => e.tagName + ':' + e.textContent)") == [
+        "BLOCKQUOTE:eins", "DIV:Antwort", "BLOCKQUOTE:zwei"]
+    assert page.evaluate("document.querySelectorAll('#editor blockquote[type=cite]').length") == 2
+
+
+def test_quote_takes_a_whole_list_and_an_empty_text(page):
+    page.evaluate("neruna.exec('quote')")
+    page.keyboard.type("x")
+    assert page.evaluate("document.querySelector('#editor > blockquote[type=cite] > div').textContent") == "x"
+    page.evaluate("neruna.setContent('<ul><li>a</li><li>b</li></ul>', 'Arial', 11, '')")
+    select_all(page)
+    page.evaluate("neruna.exec('quote')")
+    assert page.evaluate("document.querySelectorAll('#editor > blockquote[type=cite] > ul > li').length") == 2
+    page.evaluate("neruna.exec('quote')")
+    assert page.evaluate("document.querySelectorAll('#editor > ul > li').length") == 2

@@ -189,6 +189,9 @@ Internet (keine DNS-Sperrlisten, keine Favicon- oder Whois-Abfragen).
   eingebetteten Teilen (`cid:`) und es entsteht automatisch eine Textalternative (`multipart/alternative`).
 - Inline im Lesebereich oder als eigenes Fenster (Einstellung «E-Mail → Verfassen»); «Loslösen» übergibt den Entwurf
   als HTML an ein neues Fenster.
+- **Zitat:** `<blockquote type="cite">` wie in anderen Mailprogrammen, mit farbiger Linie links (je Ebene eine Farbe, beim
+  Senden inline). Im Textteil steht `> ` davor, je Ebene ein `>`; umgekehrt werden solche Zeilen einer Textmail beim Lesen
+  zu Zitaten (`HtmlText`, `MessageContent.PlainTextToHtml`). Enter auf einer leeren Zeile verlässt bzw. teilt das Zitat.
 - Tests: `tests/editor` (Playwright, Chromium + WebKit) für die JS-API; die WebView selbst ist headless nicht prüfbar.
 - Anhang-Erinnerung (`AttachmentReminderService`, Einstellungen → Schreiben): Wörter in `compose.attachmentKeywords`
   (JSON-Liste, ohne Wert die Standardliste DE/EN/FR/IT plus Endungen), abschaltbar mit `compose.attachmentReminder`.

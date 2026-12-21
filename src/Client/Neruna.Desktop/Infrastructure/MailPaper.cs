@@ -27,12 +27,19 @@ internal static partial class MailPaper
     private static string Common =>
         " header, footer, section, article, nav, aside, main, figure, figcaption, hgroup, address, details, summary { display: block; }" +
         " pre, code { font-family: Consolas, 'Cascadia Mono', monospace; }" +
-        $" p {{ margin-top: 0; margin-bottom: {Em}; }} .neruna-text > div {{ margin-bottom: {Em}; }}";
+        $" p {{ margin-top: 0; margin-bottom: {Em}; }} .neruna-text > div, .neruna-text blockquote > div {{ margin-bottom: {Em}; }}";
 
     // Outlook writes every line as its own paragraph with margin 0 (p.MsoNormal in the mail's own <style>), so a
     // hard Enter looked like a wrapped line; this comes after the mail's styles and wins.
     private static string ParagraphSpacing =>
         $"<style>p.MsoNormal, li.MsoNormal, div.MsoNormal, p.MsoPlainText {{ margin-bottom: {Em}; }}</style>";
+
+    // A quote as mail programs mark it, a line in a colour of its own per level (the web view only: the renderer for
+    // previews knows no attribute selectors; quotes of text mails bring their style along).
+    private const string QuoteLines =
+        " blockquote[type=cite] { margin: 1ex 0; padding: 0.4ex 1ex; border-left: 2px solid #729FCF; }" +
+        " blockquote[type=cite] blockquote[type=cite] { border-left-color: #AD7FA8; }" +
+        " blockquote[type=cite] blockquote[type=cite] blockquote[type=cite] { border-left-color: #8AE234; }";
 
     public static string LightStylesheet =>
         "body { font-family: 'Segoe UI', Inter, Arial, sans-serif; font-size: 10.5pt; color: #1b1b1b; margin: 0; }" +
@@ -100,7 +107,7 @@ internal static partial class MailPaper
 
         var head = "<meta charset=\"utf-8\">" + Policy(allowRemote)
                    + $"<meta name=\"color-scheme\" content=\"{(dark ? "dark" : "light")}\">"
-                   + "<style>" + (dark ? DarkStylesheet + " html { background: #292929; }" : LightStylesheet + " html { background: #ffffff; }")
+                   + "<style>" + (dark ? DarkStylesheet + " html { background: #292929; }" : LightStylesheet + " html { background: #ffffff; }") + QuoteLines
                    + " body { margin: 0; overflow-wrap: break-word; } img { max-width: 100%; height: auto; }</style>";
         var at = html.IndexOf("<head>", StringComparison.OrdinalIgnoreCase);
         return (at >= 0 ? html.Insert(at + "<head>".Length, head) : "<!DOCTYPE html><html><head>" + head + "</head><body>" + html + "</body></html>", dark);

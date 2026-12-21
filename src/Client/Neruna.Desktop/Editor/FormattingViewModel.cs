@@ -73,6 +73,10 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
     [ObservableProperty]
     public partial bool IsChecklist { get; set; }
 
+    /// <summary>The caret is in a quote ("Zitat").</summary>
+    [ObservableProperty]
+    public partial bool IsQuote { get; set; }
+
     /// <summary>Something to undo in the text (Rückgängig shown disabled otherwise).</summary>
     [ObservableProperty]
     public partial bool CanUndo { get; set; }
@@ -343,6 +347,7 @@ internal sealed partial class FormattingViewModel(IFileService files) : ViewMode
             IsBulletList = state.BulletList;
             IsNumberedList = state.NumberedList;
             IsChecklist = state.Checklist;
+            IsQuote = state.Quote;
             CanUndo = state.CanUndo;
             CanRedo = state.CanRedo;
             CurrentTextColor = state.Color;

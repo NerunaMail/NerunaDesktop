@@ -3272,5 +3272,6 @@
  "Neruna darf nicht auf die Kontakte des Telefons zugreifen. Die Berechtigung lässt sich in den Einstellungen des Telefons unter Apps → Neruna erteilen.": "Neruna may not access the phone's contacts. You can grant the permission in the phone's settings under Apps → Neruna.",
  "Das Adressbuch des Telefons hat den Kontakt nicht angenommen.": "The phone's address book did not accept the contact.",
  "Dieses Adressbuch gibt es auf dem Telefon nicht mehr.": "This address book no longer exists on the phone.",
- "Kein Adressbuch, in das Kontakte geschrieben werden können. Ein Konto mit Adressbuch lässt sich vom Computer übernehmen (Einstellungen → Konten), oder die Adressbücher des Telefons lassen sich einschalten (Einstellungen → Kalender & Kontakte).": "No address book that contacts can be written to. An account with an address book can be taken over from the computer (Settings → Accounts), or the phone's address books can be switched on (Settings → Calendar & contacts)."
+ "Kein Adressbuch, in das Kontakte geschrieben werden können. Ein Konto mit Adressbuch lässt sich vom Computer übernehmen (Einstellungen → Konten), oder die Adressbücher des Telefons lassen sich einschalten (Einstellungen → Kalender & Kontakte).": "No address book that contacts can be written to. An account with an address book can be taken over from the computer (Settings → Accounts), or the phone's address books can be switched on (Settings → Calendar & contacts).",
+ "Zitat": "Quote"
 }
